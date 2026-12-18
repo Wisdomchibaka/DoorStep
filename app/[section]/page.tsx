@@ -1,0 +1,117 @@
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+import { Frame } from '@/components/Frame'
+import { Action, Badge, Empty, Heading, money, Photo, ProductTile } from '@/components/UI'
+import { catalog, currentUser, listings } from '@/lib/data'
+import { perform } from '@/app/actions'
+import { randomUUID } from 'node:crypto'
+
+type Props = { params: Promise<{ section: string }>, searchParams: Promise<Record<string,string | undefined>> }
+const categories = [['Crafts','crafts'],['Fashion','fashion'],['Fresh Food','food'],['Electronics','electronics']]
+export default async function Section({ params, searchParams }: Props) {
+  const { section } = await params
+  const q = await searchParams
+  let content: React.ReactNode
+  let full = false
+  if (section === 'shop' || section === 'search') {
+    const { products, error } = await catalog()
+    const term = (q.q || '').trim().toLowerCase()
+    const filtered = products.filter(p => (p.title+' '+p.description).toLowerCase().includes(term))
+    const db = (await currentUser()).db
+    const { data: shops } = await db.from('shops').select('id,name,location,logo_url').limit(30)
+    const matchingShops = (shops || []).filter(s => s.name.toLowerCase().includes(term))
+    content = <>
+      {section === 'shop' ? <>
+        <div className="row between"><Heading title="Shop" sub="Discover local shops and products."/><Link className="round" href="/search" aria-label="Search">⌕</Link></div>
+        <section><h2>Categories</h2><div className="category-grid">{categories.map(([label,image]) =>
+          <Link key={label} className="category" href={'/search?q='+encodeURIComponent(label)}><Photo src={'/images/'+image+'.png'} label={label}/><strong>{label}</strong></Link>)}</div></section>
+      </> : <>
+        <Heading title="Search"/>
+        <form className="search-form" action="/search"><input name="q" defaultValue={q.q} placeholder="Search products or shops"/><button className="primary">Search</button></form>
+      </>}
+      {matchingShops.length > 0 && <section><h2>{section === 'shop' ? 'Shops' : 'Matching shops'}</h2><div className="rail">{matchingShops.map(s =>
+        <Link className="shop-pill" key={s.id} href={'/shops/'+s.id}><span className="avatar">{s.name.slice(0,2).toUpperCase()}</span><span><strong>{s.name}</strong><small>{s.location}</small></span></Link>)}</div></section>}
+      <section><h2>{section === 'shop' ? 'New arrivals' : 'Products'}</h2>
+        {error ? <Empty>Could not load products. Please try again.</Empty> : filtered.length ? <div className="product-grid">{filtered.map(p => <ProductTile key={p.id} product={p}/>)}</div> :
+          <Empty>{term ? 'No matching products.' : 'No products listed yet. Use + to add a product.'}</Empty>}
+      </section>
+    </>
+  } else if (section === 'move') {
+    const requests = q.tab === 'requests'
+    const result = await listings()
+    const db = (await currentUser()).db
+    const { data: rows, error } = requests ? await db.from('requests').select('*').eq('status','open').order('created_at',{ascending:false}).limit(100) : { data: null, error: null }
+    content = <>
+      <Heading title="Move" sub="Find a ride, parcel service or cargo load."/>
+      <div className="segments"><Link className={!requests ? 'selected' : ''} href="/move">Vehicles</Link><Link className={requests ? 'selected' : ''} href="/move?tab=requests">Requests</Link></div>
+      {requests ? error ? <Empty>Could not load requests.</Empty> : rows?.length ? rows.map(r =>
+        <article className="card item" key={r.id}><Badge type={r.request_type}/><h2>{r.origin} → {r.destination}</h2><p>{r.details}</p><small>{new Date(r.needed_at).toLocaleString()}</small><b className="price">{money(r.offer_price_mwk)}</b></article>) :
+        <Empty>No open requests yet.</Empty> : result.error ? <Empty>Could not load vehicles.</Empty> : result.listings.length ? result.listings.map(l =>
+          <Link className="card item vehicle-card" key={l.id} href={'/vehicles/'+l.id}><Photo src={l.photo_url} label={l.vehicle_type}/>
+            <div><Badge type={l.vehicle_type}/><h2>{l.origin_rank} → {l.destination}</h2><p className="price">{money(l.price_mwk)}</p>
+              <small>★ {l.rating ? Number(l.rating).toFixed(1)+' · '+l.reviews : 'No reviews yet'}</small></div></Link>) : <Empty>No vehicles listed yet.</Empty>}
+    </>
+  } else if (section === 'orders' || section === 'me' || section === 'cart' || section === 'create') {
+    const { db, user } = await currentUser()
+    if (!user) redirect('/auth')
+    const error = q.error && <p role="alert" className="notice">{q.error}</p>
+    if (section === 'me') {
+      const { data: profile } = await db.from('profiles').select('*').eq('id',user.id).maybeSingle()
+      content = <><Heading title="Me"/>{error}
+        <div className="card"><div className="row"><span className="avatar large">{(profile?.full_name || 'DM').slice(0,2).toUpperCase()}</span><div><h2>{profile?.full_name || 'Doorstep member'}</h2><small>{user.email || user.phone}</small></div></div></div>
+        <section><h2>Profile</h2><form action={perform} className="card form"><input type="hidden" name="action" value="profile"/><input type="hidden" name="returnTo" value="/me"/>
+          <label>Name<input name="name" defaultValue={profile?.full_name || ''} required maxLength={120}/></label>
+          <label>Home area<input name="location" defaultValue={profile?.home_area || ''}/></label><button className="primary">Save profile</button></form></section>
+        <section><h2>Account</h2><Link className="sheet-link" href="/cart">Shopping cart ›</Link>
+          <form action={perform}><input type="hidden" name="action" value="signout"/><button className="secondary">Sign out</button></form></section>
+      </>
+    } else if (section === 'orders') {
+      const [{data: orders,error: oe},{data: jobs,error: je}] = await Promise.all([
+        db.from('orders').select('id,status,total_mwk,created_at,shop_id').order('created_at',{ascending:false}),
+        db.from('jobs').select('id,status,price_mwk,created_at').or('customer_id.eq.'+user.id+',driver_id.eq.'+user.id).order('created_at',{ascending:false})
+      ])
+      content = <><Heading title="Orders"/>{oe || je ? <Empty>Could not load your orders.</Empty> : <>
+        <section><h2>Shop orders</h2>{orders?.length ? orders.map(o => <article className="card item" key={o.id}>
+          <h3><Link href={'/orders/'+o.id}>Order #{o.id.slice(0,8)} ›</Link></h3><b className="price">{money(o.total_mwk)}</b>
+          <div className="timeline">{['ordered','packed','with_courier','arrived','received'].map(s => <span className={s === o.status ? 'current' : ''} key={s}>{s.replaceAll('_',' ')}</span>)}</div><small>Status: {o.status}</small>
+        </article>) : <Empty>No shop orders yet.</Empty>}</section>
+        <section><h2>Ride and delivery bookings</h2>{jobs?.length ? jobs.map(j => <article className="card item" key={j.id}><h3>Booking #{j.id.slice(0,8)}</h3><p>{j.status}</p><b className="price">{money(j.price_mwk)}</b></article>) : <Empty>No bookings yet.</Empty>}</section>
+      </>}</>
+    } else if (section === 'cart') {
+      full = true
+      const { data: items, error: cartError } = await db.from('cart_items').select('id,qty,product_id').eq('user_id',user.id)
+      const { data: cartProducts } = await db.from('products').select('id,title,shop_id').in('id',(items || []).map(i => i.product_id))
+      const shopIds = [...new Set((cartProducts || []).map(p => p.shop_id))]
+      content = <><Heading title="Shopping cart"/>{error}{cartError ? <Empty>Could not load cart.</Empty> : !items?.length ? <Empty>Your cart is empty. <Link href="/shop">Browse Shop</Link></Empty> : <>
+        {items.map(i => <div className="card item" key={i.id}><strong>{cartProducts?.find(p => p.id === i.product_id)?.title || 'Product'}</strong><p>Quantity {i.qty}</p>
+          <Action action="removeCart" id={i.id} secondary returnTo="/cart">Remove</Action></div>)}
+        {shopIds.map(shop => <form key={shop} action={perform} className="card form item">
+          <h2>Checkout · Shop {shop.slice(0,8)}</h2><input type="hidden" name="action" value="order"/><input type="hidden" name="id" value={shop}/>
+          <input type="hidden" name="key" value={randomUUID()}/><input type="hidden" name="returnTo" value="/cart"/>
+          <label>Delivery address<input name="address" required/></label><p>Payment on delivery</p><button className="primary">Confirm order</button>
+        </form>)}</>}</>
+    } else {
+      full = true
+      const type = ['product','shop','vehicle','request'].includes(q.type || '') ? q.type! : 'product'
+      const { data: shops } = await db.from('shops').select('id,name').eq('owner_id',user.id)
+      content = <><Heading title={{product:'Add product',shop:'Open a shop',vehicle:'List a vehicle',request:'Request a ride/parcel/cargo'}[type]!}/>{error}
+        <div className="segments wrap">{['product','shop','vehicle','request'].map(t => <Link className={t === type ? 'selected' : ''} key={t} href={'/create?type='+t}>{t}</Link>)}</div>
+        <form action={perform} className="card form"><input type="hidden" name="action" value={type}/><input type="hidden" name="returnTo" value={'/create?type='+type}/>
+          {type === 'shop' && <><label>Shop name<input name="name" required maxLength={120}/></label><label>Location<input name="location" required/></label></>}
+          {type === 'product' && <><label>Shop<select name="shop" required defaultValue=""><option value="" disabled>Select your shop</option>{shops?.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label>
+            {!shops?.length && <Link href="/create?type=shop">Create a shop first</Link>}
+            <label>Product title<input name="title" required maxLength={180}/></label><label>Stock<input name="stock" type="number" min="1" required/></label></>}
+          {type === 'vehicle' && <><label>Vehicle type<select name="type">{['kabaza','car','minibus','truck_1t','truck_2t','truck_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
+            <label>Plate number<input name="plate" required/></label><label>Capacity<input name="capacity" type="number" min="1" required/></label></>}
+          {type === 'request' && <><label>Request type<select name="type">{['kabaza_ride','intercity_lift','parcel','cargo_1t','cargo_2t','cargo_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
+            <label>Needed at<input type="datetime-local" name="needed" required/></label></>}
+          {(type === 'vehicle' || type === 'request') && <><label>Origin<input name="origin" required/></label><label>Destination<input name="destination" required/></label></>}
+          {type !== 'shop' && <label>Price (MWK)<input name="price" type="number" min="1" required/></label>}
+          {type !== 'vehicle' && <label>Description<textarea name="description"/></label>}
+          {type !== 'request' && <label>Photo (optional, max 150 KB)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"/></label>}
+          <button className="primary">Publish</button>
+        </form></>
+    }
+  } else notFound()
+  return <Frame full={full}>{content}</Frame>
+}
