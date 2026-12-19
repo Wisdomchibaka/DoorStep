@@ -17,12 +17,12 @@ Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.e
 ## Features
 
 - Public shop catalog, search, vehicle listings and transport requests
-- Supabase email/password and phone OTP authentication, persistent cookie sessions and sign out
+- Supabase Google OAuth, persistent cookie sessions and sign out
 - Profile editing, saved products, shop follows, cart and pay-on-delivery checkout
 - Shop, product, vehicle and request publishing with optional photo uploads
 - Booking, order timeline, courier receipt upload, checker review and shipment audit trail
 
-Email confirmation and phone OTP require the corresponding Supabase Auth providers to be configured. Phone OTP requires an SMS provider. The app uses Supabase session refresh cookies to retain sign-in across visits. Sessions can expire or be revoked by security settings. Clearing browser site data also removes the session.
+Google sign-in requires the Google provider in Supabase Auth and the OAuth callback URL `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback` in Google Cloud. Set the Supabase Site URL to the production domain and allow localhost, production, and preview redirect URLs. The app uses Supabase session refresh cookies to retain sign-in across visits. Sessions can expire or be revoked by security settings. Clearing browser site data also removes the session.
 
 ## Supabase
 

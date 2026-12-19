@@ -8,7 +8,15 @@ export async function GET(request: NextRequest) {
   if (code) {
     const supabase = await createClient()
     const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (!error) return NextResponse.redirect(new URL(destination, request.url))
+    if (!error) {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) return NextResponse.redirect(new URL('/auth?error=failed', request.url))
+      const { data: profile } = await supabase.from('profiles').select('full_name,phone_whatsapp,home_area').eq('id', user.id).maybeSingle()
+      const incomplete = !profile?.full_name || profile.full_name === 'Doorstep member' || !profile.phone_whatsapp || !profile.home_area
+      const target = incomplete ? `/finish-profile?next=${encodeURIComponent(destination)}` : destination
+      return NextResponse.redirect(new URL(target, request.url))
+    }
   }
-  return NextResponse.redirect(new URL('/auth?error=Confirmation+link+could+not+be+verified', request.url))
+  const cancelled = request.nextUrl.searchParams.get('error') === 'access_denied'
+  return NextResponse.redirect(new URL(cancelled ? `/auth?error=cancelled&next=${encodeURIComponent(destination)}` : `/auth?error=failed&next=${encodeURIComponent(destination)}`, request.url))
 }
