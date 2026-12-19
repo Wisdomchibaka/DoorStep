@@ -27,6 +27,7 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
   const formRef = useRef<HTMLFormElement>(null)
   const [step, setStep] = useState(0)
   const [saved, setSaved] = useState(false)
+  const editingShop = Boolean(initial?.id)
   const storageKey = 'doorstep-shop-wizard:'+ (initial?.id || 'new')
 
   useEffect(() => {
@@ -73,8 +74,8 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
   }
 
   return <form ref={formRef} action={perform} onInput={() => saveDraft()} onChange={() => saveDraft()} onSubmit={submit} className="card form shop-wizard">
-    <input type="hidden" name="action" value={initial ? 'updateShop' : 'shop'}/>
-    <input type="hidden" name="returnTo" value={'/create?type=shop'+(initial ? '&shop='+initial.id : '')}/>
+    <input type="hidden" name="action" value={editingShop ? 'updateShop' : 'shop'}/>
+    <input type="hidden" name="returnTo" value={'/create?type=shop'+(editingShop ? '&shop='+initial!.id : '')}/>
     {initial && <input type="hidden" name="id" value={initial.id}/>}
     <div className="wizard-progress" aria-label="Shop setup progress">
       {steps.map((label, index) => <button key={label} type="button" className={index === step ? 'selected' : ''} onClick={() => selectStep(index)}>
@@ -123,7 +124,7 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
       <button type="button" className="secondary" disabled={step === 0} onClick={() => selectStep(step - 1)}>Back</button>
       {step < steps.length - 1
         ? <button type="button" className="primary" onClick={() => selectStep(step + 1)}>Continue</button>
-        : <button className="primary">{initial ? 'Save and publish changes' : 'Publish shop'}</button>}
+        : <button className="primary">{editingShop ? 'Save and publish changes' : 'Publish shop'}</button>}
     </div>
   </form>
 }
