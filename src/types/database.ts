@@ -1680,6 +1680,7 @@ export type Database = {
       product_storefront: {
         Row: {
           allow_resale: boolean | null
+          bulk_prices: Json | null
           category_id: string | null
           created_at: string | null
           description: string | null

@@ -35,6 +35,8 @@ Run the local functional check from the repository root after installing `tests/
 node tests/pglite/wholesale.cjs
 ```
 
+`supabase/seed_wholesale_dev.sql` adds an example wholesale shop and products to a development project. Keep this seed out of production.
+
 Google sign-in requires the Google provider in Supabase Auth and the OAuth callback URL `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback` in Google Cloud. Set the Supabase Site URL to the production domain and allow localhost, production, and preview redirect URLs. The app uses Supabase session refresh cookies to retain sign-in across visits. Sessions can expire or be revoked by security settings. Clearing browser site data also removes the session.
 
 ## Supabase

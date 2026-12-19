@@ -55,14 +55,16 @@ export default async function Detail({ params, searchParams }: {
   if (section === 'products') {
     const { data: p } = await db.from('product_storefront').select('*').eq('id',id).eq('status','active').maybeSingle()
     if (!p) notFound()
-    const [{ data: photos },{ data: shop },{ data: price },{ data: reviews },{ data: variants },{ data: tiers }] = await Promise.all([
+    const [{ data: photos },{ data: shop },{ data: price },{ data: reviews },{ data: variants }] = await Promise.all([
       db.from('product_photos').select('url').eq('product_id',id).order('sort_order'),
       db.from('shop_storefront').select('name,whatsapp,shop_type').eq('id',p.shop_id).maybeSingle(),
       db.from('product_catalog_prices').select('price_mwk').eq('product_id',id).is('variant_id',null).maybeSingle(),
       db.from('product_reviews').select('rating,comment').eq('product_id',id).eq('is_hidden',false),
-      db.from('product_variants').select('id,label,price_mwk,stock').eq('product_id',id).order('created_at'),
-      db.from('product_price_tiers').select('min_qty,price_mwk').eq('product_id',id).order('min_qty')
+      db.from('product_variants').select('id,label,price_mwk,stock').eq('product_id',id).order('created_at')
     ])
+    const tiers = Array.isArray(p.bulk_prices) ? p.bulk_prices.flatMap(tier =>
+      tier && typeof tier === 'object' && !Array.isArray(tier) && typeof tier.min_qty === 'number' && typeof tier.price_mwk === 'number'
+        ? [{min_qty:tier.min_qty,price_mwk:tier.price_mwk}] : []) : []
     const startingPrice = variants?.length ? Math.min(...variants.map(variant => Number(variant.price_mwk))) : Number(price?.price_mwk ?? p.price_mwk)
     content = <>
       <div className="crumb"><Link href="/shop">Shop</Link> › {p.title}</div>
