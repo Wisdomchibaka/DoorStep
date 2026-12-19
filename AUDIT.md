@@ -18,27 +18,38 @@
 - Auth identities are inventoried below. This branch removes email/password UI and email confirmation handling; hosted provider configuration remains unchanged because this session has no Auth settings management capability.
 - Live design was not inspected from this checkout. Keep styling within the existing CSS until the deployed baseline can be compared.
 
-## Current page plan
+## Current implementation status
 
-1. Auth cleanup (PR #1): Google-only sign-in screen, callback return path, profile completion form, and metadata trigger migration. Hosted provider changes and live OAuth verification remain pending access.
-2. Shell, Travel label/route, and global bag (implemented on the same branch after PR #1). `/travel` is canonical, `/move` redirects, Travel has Vehicles/Requests/Parcels filters, and the shared bag supports authenticated cart rows plus guest local storage merged after sign-in. Typecheck and production build pass. Preview deployment is pending GitHub/Vercel integration status.
-3. Shops (implementation staged in this branch; local validation passes; review the preview before beginning another page).
+This status replaces the earlier page-plan notes. The latest project brief defines the next work as stage D, Wholesale and Reselling.
 
-### Page B implementation notes
+1. **A — Sign-in:** Google-only UI, OAuth callback, profile completion flow, and profile metadata migration are in the repository. Hosted Supabase provider settings and live sign-in verification remain.
+2. **B — Shell and bag:** `/travel` navigation, `/move` redirect, global guest/signed-in bag, and install/offline support are implemented. Exact approved icon/design comparison and final mobile checks remain.
+3. **C — Shops and products:** Shop setup, storefront, basic seller controls, and the product wizard are implemented. Product creation supports up to eight photos and options with per-option price and stock. The fuller edit/duplicate/delete and seller workflow in the brief remains incomplete.
+4. **D — Wholesale and reselling:** Implemented on the development branch. Products support units, minimum quantities and bulk prices. Resellers can save or publish listings, choose stock or order on request, and control supplier attribution. Linked supplier orders require acceptance before customer orders can be packed. Revoking permission pauses resale listings.
+5. **E — Storefront and checkout:** Product details, photo gallery, variants, bag, and pay-on-delivery checkout exist. The three-step delivery/payment/review flow, delivery-fee breakdown, and seller enquiry action remain. PayChangu is not wired into checkout.
+6. **F — Orders and courier receipts:** Order timeline, receipt upload, checker assignment/review, and shipment audit records exist. Full acceptance testing remains.
+7. **G — Travel:** Vehicle listings, ride/parcel/cargo requests, parcel tab, and job-related flows exist. The brief's full nationwide filters, verification/contact rules, delivery proof/code, and acceptance checks remain to be verified or implemented.
+8. **H — Courier collection and warehouses:** Not implemented.
+9. **I — Messaging and enquiries:** Not implemented. Shop messaging is currently marked unavailable.
+10. **J — Money:** Payment schema and trusted fulfillment groundwork exist, but there is no provider checkout or webhook, subscription/fee workflow, or ledger implementation. A test credential is stored as the sensitive Vercel variable `PAYCHANGU_SECRET_KEY` for Preview only; no application code reads it yet. It is not configured for Production.
+11. **K — Admin:** Some protected database functions exist; the full admin console and staff/warehouse/finance workflows are missing.
+12. **L — PWA and hardening:** Install/offline support exists. Full acceptance testing, performance checks, security checks, and `VERIFICATION.md` are still outstanding.
 
-- The shared header shows a bag count and opens a responsive drawer on regular screens; the drawer provides quantity changes, remove/undo, subtotal, and checkout link. Full-screen forms and the cart checkout route hide the bag control.
-- Guest bag rows are stored in browser local storage. The merge action accepts at most 50 entries, validates product IDs and quantities, and merges only active products into the signed-in user's cart.
-- The source brief requires colorful icon image assets and an exact live-design comparison. No icon asset set or reference screenshot exists in this checkout; those visual checks remain pending access to the live baseline. The existing shell CSS and structure were retained.
-- Verification: `npm run typecheck`, `npm run build`, and `node tests/pglite/validate.cjs` pass for Page B. The PGlite test-only dependency is installed under `tests/pglite`.
+## Deployment and development blockers
 
-### Page C implementation notes
+- Page 7 product setup was merged as PR #5 (`4043d878`) and is live on `https://doorsteptech.vercel.app`. `npm run typecheck`, `npm run build`, and `git diff --check` passed for that change.
+- Supabase project `doorstep-dev` (`agkahwnzpsspplklxicc`) was created in the same organization as production at a quoted cost of $0/month, in `eu-north-1` to match production. It is a separate free project; no production data was copied. The 11 repository migrations through `20261219144628_public_shop_whatsapp` have been applied to it in order.
+- The D migration `20261219203426_wholesale_reselling` was applied to the development project. The local functional check covers bulk pricing, draft publication, linked order acceptance and rejection, stock restoration, and permission revocation.
+- Vercel Preview uses the development project's public URL and publishable key. The existing production variables remain production-only. A new Preview deployment is needed for these environment changes to take effect; previously built Preview deployments are unchanged.
+- Google OAuth still needs configuration in the new development project before sign-in can be verified there. The connected Supabase tools do not expose Auth provider configuration. Do not point Preview at the production database or use production credentials for development.
+- Supabase Free projects can pause after seven days with low activity; visit the project or make a few real requests periodically if Preview stops responding.
+- The repository's migration history is not a verified production baseline. Do not invent a `0000_baseline.sql` or apply the historical fresh-schema migrations to production. Additive migrations for later stages need a development database and review first.
+- `.env*` is ignored except `.env.example`; keep real credentials in Vercel sensitive environment variables or ignored local `.env.local` files. Do not add secrets to the repository.
+- The previous page-plan and deployment notes in this file were stale; this section is the current progress record.
 
-- Shop setup is a six-step form with local browser autosave and resume. It captures retail/wholesale type, name, location, tagline, story, logo/cover, contact methods and visibility choices, categories, and optional sourcing details. Shops can publish before products are added.
-- The additive migration is `20261219150000_shop_foundation.sql`. Existing shops remain published; new rows default to draft and must pass the publish RPC's contact and category checks. Paused shops are hidden publicly. Contact fields are withheld from base-table SELECT and exposed through `shop_storefront` only when the owner chooses to show them (or to the owner in the view).
-- Storefronts include shop type, rating, category filters, shop-scoped search, follow/unfollow, public contact actions, share, products, seller categories/orders/settings, and pause/resume. In-app messaging tables and workflows do not exist in this schema, so the dashboard says messaging is not enabled.
-- Shop logo and cover photos are resized to at most 800px and 150 KB. Other photo inputs retain their 1600px limit.
-- Local verification: `npm run typecheck` and `node tests/pglite/validate.cjs` pass, including repeat migration/seed, draft visibility, publication, and contact projection checks. Run `npm run build` before pushing.
-- The Shops migration was applied to the connected primary Supabase database at the owner's explicit request; the existing shop remains published and has no contact values. Vercel deployment is still pending: PR #1 is a draft, GitHub shows zero checks, and the current browser session has no control to mark it ready or merge it. Direct push to `main` was rejected by automatic approval review because it would bypass the PR workflow.
+## Next step
+
+Review the D preview and configure Google OAuth for the development project to verify signed-in flows. Production has not received the D migration. Stage E remains pending.
 
 ## Connected Supabase inspection (2026-12-19)
 
