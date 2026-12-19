@@ -21,11 +21,21 @@ export function AuthForm({ initialError = '', googleEnabled = false }: { initial
       const password = String(data.get('password') || '')
       if (mode === 'login') {
         const { error } = await client.auth.signInWithPassword({ email, password })
+        if (error?.code === 'email_not_confirmed') {
+          setPendingEmail(email)
+          setMessage('Confirm your email before signing in. You can request another confirmation below.')
+          return
+        }
         if (error) throw error
       } else if (mode === 'signup') {
         const { data: result, error } = await client.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin+'/auth/callback' } })
+        if (error && (error.code === 'over_email_send_rate_limit' || error.status === 429)) {
+          setPendingEmail(email)
+          setMessage('Too many email requests. Wait a moment before requesting another confirmation.')
+          return
+        }
         if (error) throw error
-        if (!result.session) { setPendingEmail(email); setMessage('Check your email to confirm your account.'); return }
+        if (!result.session) { setPendingEmail(email); setMessage('Check your inbox and spam folder for the confirmation email.'); return }
       }
       router.replace('/me'); router.refresh()
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Sign-in could not be completed.') }
@@ -45,7 +55,7 @@ export function AuthForm({ initialError = '', googleEnabled = false }: { initial
     }
   }
   async function resend() {
-    setBusy(true)
+    setBusy(true); setMessage('')
     try {
       const { error } = await createClient().auth.resend({
         type: 'signup', email: pendingEmail,

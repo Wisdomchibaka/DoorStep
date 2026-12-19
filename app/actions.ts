@@ -123,12 +123,14 @@ export async function perform(form: FormData) {
     } else if (action === 'shop' || action === 'updateShop') {
       const name = value(form,'name')
       if (!name || !value(form,'location')) throw new Error('Enter a shop name and location.')
+      if (name.length > 120) throw new Error('Shop names must be at most 120 characters.')
       if (action === 'updateShop') {
         if (!id) throw new Error('Missing shop.')
         const { data: owned, error } = await supabase.from('shops').select('id').eq('id',id).eq('owner_id',user.id).maybeSingle()
         if (error || !owned) throw new Error('You cannot edit this shop.')
       }
-      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+crypto.randomUUID().slice(0,8)
+      const slugName = name.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+      const slug = (slugName || 'shop')+'-'+crypto.randomUUID().slice(0,8)
       const logo = await uploadPhoto(supabase,form,user.id,'shop-media')
       const cover = await uploadPhoto(supabase,form,user.id,'shop-media','cover')
       const details = { name, location:value(form,'location'), story:value(form,'description') }
@@ -136,7 +138,10 @@ export async function perform(form: FormData) {
         ? await supabase.from('shops').update({ ...details, ...(logo ? {logo_url:logo} : {}), ...(cover ? {cover_url:cover} : {}) }).eq('id',id).eq('owner_id',user.id).select('id').single()
         : await supabase.from('shops').insert({owner_id:user.id,slug,...details,logo_url:logo,cover_url:cover}).select('id').single()
       const { data: shop, error } = result
-      if (error || !shop) throw error || new Error('Could not publish your shop.')
+      if (error || !shop) {
+        if (error?.code === '42501') throw new Error('Your shop could not be saved. Please sign in again and retry.')
+        throw error || new Error('Could not publish your shop.')
+      }
       destination = '/shops/'+shop.id
     } else if (action === 'product') {
       const shop = value(form,'shop')
