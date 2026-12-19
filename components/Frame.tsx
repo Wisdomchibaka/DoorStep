@@ -11,7 +11,7 @@ export async function Frame({ children, full = false }: { children: React.ReactN
       {!user && <Link className="small-link" href="/auth">Sign in</Link>}</div>
     </header>
     <main className="content">{children}</main>
-    <footer className="company-footer">Doorstep Technologies</footer>
+    <footer className="company-footer">Doorstep Technologies · <Link href="/privacy">Privacy policy</Link></footer>
     {!full && <Navigation/>}
   </div>
 }
