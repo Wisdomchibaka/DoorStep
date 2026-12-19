@@ -9,16 +9,18 @@ export async function Frame({ children, full = false }: { children: React.ReactN
   const { data: { user } } = await supabase.auth.getUser()
   let bagItems: BagItem[] = []
   if (user && !full) {
-    const { data: cart } = await supabase.from('cart_items').select('id,product_id,qty').eq('user_id',user.id)
+    const { data: cart } = await supabase.from('cart_items').select('id,product_id,variant_id,qty').eq('user_id',user.id)
     const productIds = [...new Set((cart || []).map(item => item.product_id))]
     if (productIds.length) {
-      const [{ data: products },{ data: photos }] = await Promise.all([
+      const [{ data: products },{ data: photos },{ data: variants }] = await Promise.all([
         supabase.from('products').select('id,title,price_mwk').in('id',productIds),
-        supabase.from('product_photos').select('product_id,url').in('product_id',productIds).order('sort_order')
+        supabase.from('product_photos').select('product_id,url').in('product_id',productIds).order('sort_order'),
+        supabase.from('product_variants').select('id,product_id,label,price_mwk').in('product_id',productIds)
       ])
       bagItems = (cart || []).flatMap(item => {
         const product = products?.find(row => row.id === item.product_id)
-        return product ? [{id:item.id,product_id:item.product_id,title:product.title,price_mwk:Number(product.price_mwk),photo:photos?.find(photo => photo.product_id === item.product_id)?.url || null,qty:item.qty}] : []
+        const variant = variants?.find(row => row.id === item.variant_id && row.product_id === item.product_id)
+        return product ? [{id:item.id,product_id:item.product_id,variant_id:item.variant_id,variant_label:variant?.label || null,title:product.title,price_mwk:Number(variant?.price_mwk ?? product.price_mwk),photo:photos?.find(photo => photo.product_id === item.product_id)?.url || null,qty:item.qty}] : []
       })
     }
   }
