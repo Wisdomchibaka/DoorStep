@@ -140,16 +140,20 @@ export async function perform(form: FormData) {
       if (!categories.length) throw new Error('Add at least one shop category.')
       if (categories.length > 20 || categories.some(category => category.length > 60)) throw new Error('Use up to 20 categories, each 60 characters or fewer.')
       const phone = value(form,'phone')
-      const whatsapp = value(form,'whatsapp')
+      let whatsapp = value(form,'whatsapp')
+      if (!whatsapp) {
+        const { data: profile } = await supabase.from('profiles').select('phone_whatsapp').eq('id',user.id).maybeSingle()
+        whatsapp = String(profile?.phone_whatsapp || '').trim()
+      }
       const email = value(form,'email').toLowerCase()
-      if (!phone && !whatsapp && !email) throw new Error('Add at least one contact method.')
+      if (!whatsapp) throw new Error('Add a WhatsApp number so customers can contact your shop.')
       if (phone && !/^\+?[0-9 ()-]{7,32}$/.test(phone)) throw new Error('Enter a valid phone number.')
       if (whatsapp && !/^\+?[0-9 ()-]{7,32}$/.test(whatsapp)) throw new Error('Enter a valid WhatsApp number.')
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.')
       const details = {
         name, location:value(form,'location'), story:value(form,'description'), tagline:value(form,'tagline'),
         shop_type:shopType, phone:phone || null, whatsapp:whatsapp || null, email:email || null,
-        show_phone:value(form,'show_phone') === 'on', show_whatsapp:value(form,'show_whatsapp') === 'on',
+        show_phone:value(form,'show_phone') === 'on', show_whatsapp:true,
         show_email:value(form,'show_email') === 'on', sourcing_note:value(form,'sourcing_note')
       }
       const result = action === 'updateShop'

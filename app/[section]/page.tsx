@@ -7,6 +7,7 @@ import { perform } from '@/app/actions'
 import { PhotoInput } from '@/components/PhotoInput'
 import { ShopWizard } from '@/components/ShopWizard'
 import { randomUUID } from 'node:crypto'
+import { whatsappDigits } from '@/lib/whatsapp'
 
 type Props = { params: Promise<{ section: string }>, searchParams: Promise<Record<string,string | undefined>> }
 const categories = [['Crafts','crafts'],['Fashion','fashion'],['Fresh Food','food'],['Electronics','electronics']]
@@ -20,7 +21,7 @@ export default async function Section({ params, searchParams }: Props) {
     const term = (q.q || '').trim()
     const { products: filtered, error } = await catalog({ query: section === 'search' ? term : undefined, category: q.category })
     const db = (await currentUser()).db
-    let shopQuery = db.from('shop_storefront').select('id,name,location,logo_url,story,cover_url,tagline,shop_type').order('created_at',{ascending:false}).limit(100)
+    let shopQuery = db.from('shop_storefront').select('id,name,location,logo_url,story,cover_url,tagline,shop_type,whatsapp').order('created_at',{ascending:false}).limit(100)
     if (term) shopQuery = shopQuery.ilike('name','%'+likeText(term)+'%')
     const { data: shops, error: shopsError } = await shopQuery
     const matchingShops = q.category ? [] : shops || []
@@ -34,12 +35,17 @@ export default async function Section({ params, searchParams }: Props) {
         <form className="search-form" action="/search"><input name="q" defaultValue={q.q} placeholder="Search products or shops"/><button className="primary">Search</button></form>
       </>}
       {!q.category && <section><h2>{section === 'shop' ? 'Shops' : 'Matching shops'}</h2>
-        {shopsError ? <Empty>Could not load shops. Please try again.</Empty> : matchingShops.length ? <div className="shop-grid">{matchingShops.map(s =>
-          <Link className="card shop-card" key={s.id} href={'/shops/'+s.id}>
-            <span className="shop-card-title"><span className="avatar">{s.name.trim().slice(0,2).toUpperCase()}</span><span><strong>{s.name}</strong><small>{s.location}</small></span></span>
-            {s.tagline && <span className="shop-story">{s.tagline}</span>}{s.story && <span className="shop-story">{s.story}</span>}
-            <span className="shop-card-meta">{s.shop_type === 'wholesale' ? 'Wholesale' : 'Retail'} · Visit shop ›</span>
-          </Link>)}</div> : <Empty>{term ? 'No matching shops.' : 'No shops published yet.'}</Empty>}
+        {shopsError ? <Empty>Could not load shops. Please try again.</Empty> : matchingShops.length ? <div className="shop-grid">{matchingShops.map(s => {
+          const whatsapp = whatsappDigits(s.whatsapp)
+          return <article className="card shop-card" key={s.id}>
+            <Link className="shop-card-main" href={'/shops/'+s.id}>
+              <span className="shop-card-title"><span className="avatar">{s.name.trim().slice(0,2).toUpperCase()}</span><span><strong>{s.name}</strong><small>{s.location}</small></span></span>
+              {s.tagline && <span className="shop-story">{s.tagline}</span>}{s.story && <span className="shop-story">{s.story}</span>}
+              <span className="shop-card-meta">{s.shop_type === 'wholesale' ? 'Wholesale' : 'Retail'} · Visit shop ›</span>
+            </Link>
+            {whatsapp && <a className="shop-card-whatsapp" href={'https://wa.me/'+whatsapp+'?text='+encodeURIComponent('Hi, I found your shop on Doorstep.')} target="_blank" rel="noreferrer">WhatsApp · {s.whatsapp}</a>}
+          </article>
+        })}</div> : <Empty>{term ? 'No matching shops.' : 'No shops published yet.'}</Empty>}
       </section>}
       <section><h2>{section === 'shop' ? 'New arrivals' : 'Products'}</h2>
         {error ? <Empty>Could not load products. Please try again.</Empty> : filtered.length ? <div className="product-grid">{filtered.map(p => <ProductTile key={p.id} product={p}/>)}</div> :
@@ -125,18 +131,25 @@ export default async function Section({ params, searchParams }: Props) {
       const { data: shops } = await db.from('shops').select('id,name').eq('owner_id',user.id)
       let editingShop: import('@/components/ShopWizard').ShopDraft | null = null
       let shopCategories = ''
+      let defaultWhatsapp = ''
       if (type === 'shop' && q.shop) {
         if (!/^[0-9a-f-]{36}$/i.test(q.shop)) notFound()
         const { data } = await db.from('shop_storefront').select('id,name,location,story,tagline,shop_type,phone,whatsapp,email,show_phone,show_whatsapp,show_email,sourcing_note').eq('id',q.shop).eq('owner_id',user.id).maybeSingle()
         if (!data) notFound()
         editingShop = data
+        const { data: profile } = await db.from('profiles').select('phone_whatsapp').eq('id',user.id).maybeSingle()
+        defaultWhatsapp = data.whatsapp || profile?.phone_whatsapp || ''
+        editingShop.whatsapp = defaultWhatsapp
         const { data: savedCategories } = await db.from('categories').select('name').eq('shop_id',q.shop).order('sort_order')
         shopCategories = (savedCategories || []).map(category => category.name).join(', ')
         editingShop.categories = shopCategories
+      } else if (type === 'shop') {
+        const { data: profile } = await db.from('profiles').select('phone_whatsapp').eq('id',user.id).maybeSingle()
+        defaultWhatsapp = profile?.phone_whatsapp || ''
       }
       content = <><Heading title={editingShop ? 'Edit shop home page' : {product:'Add product',shop:'Open a shop',vehicle:'List a vehicle',request:'Request a ride/parcel/cargo'}[type]!}/>{error}
         <div className="segments wrap">{['product','shop','vehicle','request'].map(t => <Link className={t === type ? 'selected' : ''} key={t} href={'/create?type='+t}>{t}</Link>)}</div>
-        {type === 'shop' ? <ShopWizard initial={editingShop}/> : <form action={perform} className="card form"><input type="hidden" name="action" value={type}/><input type="hidden" name="returnTo" value={'/create?type='+type}/>
+        {type === 'shop' ? <ShopWizard initial={editingShop || {whatsapp:defaultWhatsapp}}/> : <form action={perform} className="card form"><input type="hidden" name="action" value={type}/><input type="hidden" name="returnTo" value={'/create?type='+type}/>
           {editingShop && <input type="hidden" name="id" value={editingShop.id}/>}
           {type === 'product' && <><label>Shop<select name="shop" required defaultValue={shops?.some(s => s.id === q.shop) ? q.shop : ''}><option value="" disabled>Select your shop</option>{shops?.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label>
             {!shops?.length && <Link href="/create?type=shop">Create a shop first</Link>}

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Frame } from '@/components/Frame'
 import { Action, Badge, Empty, Heading, money, Photo, ProductTile } from '@/components/UI'
@@ -8,6 +9,36 @@ import { OrderDetail } from '@/components/OrderDetail'
 import { JobDetail } from '@/components/JobDetail'
 import { AddToBag } from '@/components/Bag'
 import { perform } from '@/app/actions'
+import { createClient } from '@/lib/supabase/server'
+import { whatsappDigits } from '@/lib/whatsapp'
+
+export async function generateMetadata({ params }: { params: Promise<{ section: string; id: string }> }): Promise<Metadata> {
+  const { section, id } = await params
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return {}
+  const db = await createClient()
+
+  if (section === 'products') {
+    const { data: product } = await db.from('products').select('id,shop_id,title,description').eq('id',id).eq('status','active').maybeSingle()
+    if (!product) return {}
+    const [{ data: shop },{ data: photo }] = await Promise.all([
+      db.from('shop_storefront').select('name').eq('id',product.shop_id).maybeSingle(),
+      db.from('product_photos').select('url').eq('product_id',id).order('sort_order').limit(1).maybeSingle()
+    ])
+    const title = product.title+' · '+(shop?.name || 'Doorstep')
+    const description = String(product.description || '').trim().slice(0, 180) || 'View this product and shop on Doorstep.'
+    return { title, description, openGraph: { title, description, url:'/products/'+id, siteName:'Doorstep', type:'website', images:photo?.url ? [{url:photo.url}] : undefined } }
+  }
+
+  if (section === 'shops') {
+    const { data: shop } = await db.from('shop_storefront').select('name,tagline,story,cover_url').eq('id',id).maybeSingle()
+    if (!shop) return {}
+    const title = String(shop.name)+' · Doorstep'
+    const description = String(shop.tagline || shop.story || 'Visit this shop on Doorstep.').trim().slice(0, 180)
+    return { title, description, openGraph: { title, description, url:'/shops/'+id, siteName:'Doorstep', type:'website', images:shop.cover_url ? [{url:shop.cover_url}] : undefined } }
+  }
+
+  return {}
+}
 
 export default async function Detail({ params, searchParams }: {
   params: Promise<{ section: string, id: string }>, searchParams: Promise<{ error?: string, q?: string, category?: string }>
@@ -25,7 +56,7 @@ export default async function Detail({ params, searchParams }: {
     if (!p) notFound()
     const [{ data: photos },{ data: shop },{ data: price },{ data: reviews }] = await Promise.all([
       db.from('product_photos').select('url').eq('product_id',id).order('sort_order'),
-      db.from('shops').select('name').eq('id',p.shop_id).maybeSingle(),
+      db.from('shop_storefront').select('name,whatsapp').eq('id',p.shop_id).maybeSingle(),
       db.from('product_catalog_prices').select('price_mwk').eq('product_id',id).is('variant_id',null).maybeSingle(),
       db.from('product_reviews').select('rating,comment').eq('product_id',id).eq('is_hidden',false)
     ])
@@ -37,7 +68,8 @@ export default async function Detail({ params, searchParams }: {
       <Link className="small-link" href={'/shops/'+p.shop_id}>{shop?.name || 'View shop'} ›</Link>
       <p>{p.description}</p>
       <div className="row wrap"><AddToBag product={{product_id:id,title:p.title,price_mwk:Number(price?.price_mwk ?? p.price_mwk),photo:photos?.[0]?.url || null}} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
-        <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action></div>
+        <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action>
+        <Share title={p.title+' · '+(shop?.name || 'Doorstep')} description={'See '+p.title+' from '+(shop?.name || 'this shop')+' on Doorstep.'} url={'/products/'+id}/></div>
       <section><h2>Reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet.</Empty>}</section>
     </>
   } else if (section === 'shops') {
@@ -52,7 +84,7 @@ export default async function Detail({ params, searchParams }: {
     const { products, error: catalogError } = await catalog({ shopId: id, query:query.q, category:selectedCategory?.name })
     const owner = user?.id === shop.owner_id
     const phone = shop.phone ? String(shop.phone).replace(/[^+\d]/g,'') : ''
-    const whatsapp = shop.whatsapp ? String(shop.whatsapp).replace(/\D/g,'') : ''
+    const whatsapp = whatsappDigits(shop.whatsapp)
     const { data: shopOrders } = owner ? await db.from('orders').select('id,status,total_mwk,created_at').eq('shop_id',id).order('created_at',{ascending:false}).limit(10) : {data:[]}
     content = <><div className="crumb"><Link href="/shop">Shop</Link> › {shop.name}</div>
       {shop.cover_url && <div className="hero-photo"><Photo src={shop.cover_url} label={shop.name+' cover'}/></div>}
@@ -66,9 +98,9 @@ export default async function Detail({ params, searchParams }: {
       {shop.sourcing_note && <p className="muted">{shop.sourcing_note}</p>}{error && <p className="notice">{error}</p>}
       <div className="row wrap shop-contact-actions">
         {phone && <a className="secondary" href={'tel:'+phone}>Call</a>}
-        {whatsapp && <a className="secondary" href={'https://wa.me/'+whatsapp} target="_blank" rel="noreferrer">WhatsApp</a>}
+        {whatsapp && <a className="secondary whatsapp-contact" href={'https://wa.me/'+whatsapp+'?text='+encodeURIComponent('Hi, I found your shop on Doorstep.')} target="_blank" rel="noreferrer">WhatsApp · {shop.whatsapp}</a>}
         {shop.email && <a className="secondary" href={'mailto:'+shop.email}>Email</a>}
-        <Share title={'Doorstep shop · '+shop.name}/>
+        <Share title={'Doorstep shop · '+shop.name} description={'Visit '+shop.name+' on Doorstep.'} url={'/shops/'+id}/>
         {owner ? <><Link className="primary" href={'/create?type=product&shop='+id}>Add a product</Link>
           <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop</Link></> :
           user ? <Action action={followed ? 'unfollow' : 'follow'} id={id} returnTo={'/shops/'+id}>{followed ? 'Following · Unfollow' : 'Follow shop'}</Action> :
