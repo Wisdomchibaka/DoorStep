@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Navigation } from './Navigation'
 import { Bag, type BagItem } from './Bag'
+import { InstallAppBanner } from './InstallAppBanner'
 import { createClient } from '@/lib/supabase/server'
 
 export async function Frame({ children, full = false }: { children: React.ReactNode, full?: boolean }) {
@@ -27,7 +28,7 @@ export async function Frame({ children, full = false }: { children: React.ReactN
       <Bag initialItems={bagItems} authenticated={Boolean(user)} visible={!full}/>
       {!user && <Link className="small-link" href="/auth">Sign in</Link>}</div>
     </header>
-    <main className="content">{children}</main>
+    <main className="content"><InstallAppBanner/>{children}</main>
     <footer className="company-footer">Doorstep Technologies · <Link href="/privacy">Privacy policy</Link></footer>
     {!full && <Navigation/>}
   </div>

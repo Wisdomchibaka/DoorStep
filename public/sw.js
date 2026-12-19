@@ -1,6 +1,6 @@
 const CACHE_NAME = 'doorstep-shell-v1'
 const OFFLINE_URL = '/offline'
-const APP_ICONS = ['/icons/icon-192.svg', '/icons/icon-512.svg']
+const APP_ICONS = ['/icons/icon-180.png', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-192.svg', '/icons/icon-512.svg']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

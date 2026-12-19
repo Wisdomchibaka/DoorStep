@@ -97,11 +97,10 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
     </section>
     <section hidden={step !== 2}>
       <h2>Contact customers</h2>
-      <p>Add at least one way for customers to reach you. Contact buttons are hidden until you choose to show them.</p>
+      <p>Your shop WhatsApp number is shown on every published shop page so customers can open a chat with you. You can choose separately whether to show your phone number or email.</p>
       <label>Phone<input name="phone" type="tel" defaultValue={initial?.phone || ''} maxLength={32} placeholder="+265…" autoComplete="tel"/></label>
       <label className="check-row"><input name="show_phone" type="checkbox" defaultChecked={initial?.show_phone || false}/> Show phone number on storefront</label>
-      <label>WhatsApp<input name="whatsapp" type="tel" defaultValue={initial?.whatsapp || ''} maxLength={32} placeholder="+265…"/></label>
-      <label className="check-row"><input name="show_whatsapp" type="checkbox" defaultChecked={initial?.show_whatsapp || false}/> Show WhatsApp button</label>
+      <label>WhatsApp number<input name="whatsapp" type="tel" defaultValue={initial?.whatsapp || ''} maxLength={32} placeholder="+265 991 234 567" autoComplete="tel" required/></label>
       <label>Email<input name="email" type="email" defaultValue={initial?.email || ''} maxLength={254} placeholder="shop@example.com" autoComplete="email"/></label>
       <label className="check-row"><input name="show_email" type="checkbox" defaultChecked={initial?.show_email || false}/> Show email on storefront</label>
     </section>
