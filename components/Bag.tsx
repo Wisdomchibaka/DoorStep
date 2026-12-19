@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { mergeGuestBag, perform, removeBagItem, setBagQuantity } from '@/app/actions'
+import { quoteGuestBag } from '@/app/bag-pricing'
 import { money } from './UI'
 
 export type BagItem = {
@@ -75,7 +76,11 @@ export function Bag({ initialItems, authenticated, visible = true }: { initialIt
   const [items, setItems] = useState<BagItem[]>(initialItems)
   const [open, setOpen] = useState(false)
   const [undo, setUndo] = useState<BagItem | null>(null)
+  const [guestQuote, setGuestQuote] = useState<{ key: string; prices: number[] | null; error?: string } | null>(null)
+  const [quoteAttempt, setQuoteAttempt] = useState(0)
   const router = useRouter()
+  const guestLines = items.map(item => ({ productId: item.product_id, variantId: item.variant_id || null, quantity: item.qty }))
+  const quoteKey = JSON.stringify(guestLines)
   useEffect(() => setItems(initialItems),[initialItems])
   useEffect(() => {
     if (!authenticated) {
@@ -92,18 +97,36 @@ export function Bag({ initialItems, authenticated, visible = true }: { initialIt
     return () => { cancelled = true }
   },[authenticated,router])
 
+  useEffect(() => {
+    if (authenticated || !open || !items.length) return
+    let cancelled = false
+    const lines = items.map(item => ({ productId: item.product_id, variantId: item.variant_id || null, quantity: item.qty }))
+    const key = JSON.stringify(lines)
+    quoteGuestBag(lines).then(result => {
+      if (!cancelled) setGuestQuote({ key, prices: result.prices, error: result.error })
+    }).catch(() => {
+      if (!cancelled) setGuestQuote({ key, prices: null, error: 'Could not refresh prices. Please try again.' })
+    })
+    return () => { cancelled = true }
+  },[authenticated,open,items,quoteAttempt])
+
   if (!visible) return null
   const count = items.reduce((sum,item) => sum+item.qty,0)
-  const subtotal = items.reduce((sum,item) => sum+item.qty*item.price_mwk,0)
+  const activeQuote = guestQuote?.key === quoteKey ? guestQuote : null
+  const subtotal = authenticated
+    ? items.reduce((sum,item) => sum+item.qty*item.price_mwk,0)
+    : activeQuote?.prices?.length === items.length
+      ? items.reduce((sum,item,index) => sum+item.qty*activeQuote.prices![index],0)
+      : null
   const changeQuantity = async (item: BagItem, quantity: number) => {
     if (quantity < 1 || quantity > 1000000000) return
     if (authenticated) { await setBagQuantity(item.product_id,quantity,item.variant_id || null); router.refresh() }
-    else { const next = items.map(row => sameItem(row,item) ? {...row,qty:quantity} : row); setItems(next); saveGuestItems(next) }
+    else { const next = items.map(row => sameItem(row,item) ? {...row,qty:quantity} : row); setGuestQuote(null); setItems(next); saveGuestItems(next) }
   }
   const remove = async (item: BagItem) => {
     setUndo(item); window.setTimeout(() => setUndo(current => current && sameItem(current,item) ? null : current),5000)
     if (authenticated) { await removeBagItem(item.product_id,item.variant_id || null); setItems(current => current.filter(row => !sameItem(row,item))); router.refresh() }
-    else { const next = items.filter(row => !sameItem(row,item)); setItems(next); saveGuestItems(next) }
+    else { const next = items.filter(row => !sameItem(row,item)); setGuestQuote(null); setItems(next); saveGuestItems(next) }
   }
   const restore = async () => {
     if (!undo) return
@@ -112,26 +135,28 @@ export function Bag({ initialItems, authenticated, visible = true }: { initialIt
       if (!restored) return
       router.refresh()
     }
-    else { const next = [...items,undo]; setItems(next); saveGuestItems(next) }
+    else { const next = [...items,undo]; setGuestQuote(null); setItems(next); saveGuestItems(next) }
     setUndo(null)
   }
   return <>
-    <button className="bag-trigger" onClick={() => setOpen(true)} aria-label={`Open bag, ${count} items`}>
+    <button className="bag-trigger" onClick={() => { setGuestQuote(null); setOpen(true) }} aria-label={`Open bag, ${count} items`}>
       <span aria-hidden="true">▣</span><span>Bag</span>{count > 0 && <b className="bag-count">{count > 99 ? '99+' : count}</b>}
     </button>
     {open && <div className="overlay bag-overlay" onClick={() => setOpen(false)}>
       <section className="sheet bag-sheet" role="dialog" aria-modal="true" aria-label="Your bag" onClick={event => event.stopPropagation()}>
         <div className="handle"/><div className="row between"><div><h2>Your bag</h2><small>{count} {count === 1 ? 'item' : 'items'}</small></div><button className="secondary" onClick={() => setOpen(false)}>Close</button></div>
         {items.length ? <>
-          <div className="bag-items">{items.map(item => <article className="bag-item" key={item.id}>
+          <div className="bag-items">{items.map((item,index) => <article className="bag-item" key={item.id}>
             <Link className="bag-thumb" href={'/products/'+item.product_id} onClick={() => setOpen(false)}>{item.photo ? <img src={item.photo} alt=""/> : <span aria-hidden="true">▧</span>}</Link>
-          <div className="bag-item-copy"><Link href={'/products/'+item.product_id} onClick={() => setOpen(false)}><strong>{item.title}</strong></Link>{item.variant_label && <small>{item.variant_label}</small>}<small>{money(item.price_mwk)}</small>
+            <div className="bag-item-copy"><Link href={'/products/'+item.product_id} onClick={() => setOpen(false)}><strong>{item.title}</strong></Link>{item.variant_label && <small>{item.variant_label}</small>}<small>{authenticated ? money(item.price_mwk) : activeQuote?.prices ? money(activeQuote.prices[index]) : activeQuote?.error ? 'Price unavailable' : 'Calculating price…'}</small>
               <div className="row bag-controls"><button aria-label={`Decrease ${item.title} quantity`} disabled={item.qty <= 1} onClick={() => changeQuantity(item,item.qty-1)}>−</button><span>{item.qty}</span><button aria-label={`Increase ${item.title} quantity`} onClick={() => changeQuantity(item,item.qty+1)}>+</button><button className="bag-remove" onClick={() => remove(item)}>Remove</button></div>
             </div>
           </article>)}</div>
-          <div className="row between bag-subtotal"><strong>Subtotal</strong><strong>{money(subtotal)}</strong></div>
+          <div className="row between bag-subtotal"><strong>Subtotal</strong><strong>{subtotal === null ? '—' : money(subtotal)}</strong></div>
+          {activeQuote?.error && <p role="alert" className="notice">{activeQuote.error}{' '}
+            <button className="secondary" onClick={() => { setGuestQuote(null); setQuoteAttempt(value => value+1) }}>Retry</button></p>}
           <p className="muted bag-note">Delivery fee is calculated at checkout.</p>
-          <Link className="primary bag-checkout" href={authenticated ? '/cart' : '/auth?next=%2Fcart'} onClick={() => setOpen(false)}>{authenticated ? 'Continue to checkout' : 'Sign in to checkout'}</Link>
+          {(authenticated || subtotal !== null) && <Link className="primary bag-checkout" href={authenticated ? '/cart' : '/auth?next=%2Fcart'} onClick={() => setOpen(false)}>{authenticated ? 'Continue to checkout' : 'Sign in to checkout'}</Link>}
         </> : <div className="empty bag-empty">Your bag is empty.<br/><Link className="shop-link" href="/shop" onClick={() => setOpen(false)}>Browse Shop ›</Link></div>}
         {undo && <p role="status" className="notice bag-undo">Item removed. <button onClick={restore}>Undo</button></p>}
       </section>
