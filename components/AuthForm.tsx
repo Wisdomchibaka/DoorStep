@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/browser'
 
-export function AuthForm({ initialError = '', googleEnabled = false, facebookEnabled = false }: { initialError?: string, googleEnabled?: boolean, facebookEnabled?: boolean }) {
+export function AuthForm({ initialError = '', googleEnabled = false }: { initialError?: string, googleEnabled?: boolean }) {
   const router = useRouter()
   const [mode, setMode] = useState<'login'|'signup'>('login')
   const [message, setMessage] = useState(initialError)
@@ -31,16 +31,16 @@ export function AuthForm({ initialError = '', googleEnabled = false, facebookEna
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Sign-in could not be completed.') }
     finally { setBusy(false) }
   }
-  async function socialSignIn(provider: 'google'|'facebook') {
+  async function googleSignIn() {
     setBusy(true); setMessage('')
     try {
       const { error } = await createClient().auth.signInWithOAuth({
-        provider,
+        provider: 'google',
         options: { redirectTo: window.location.origin+'/auth/callback' }
       })
       if (error) throw error
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Social sign-in could not be started.')
+      setMessage(error instanceof Error ? error.message : 'Google sign-in could not be started.')
       setBusy(false)
     }
   }
@@ -65,7 +65,7 @@ export function AuthForm({ initialError = '', googleEnabled = false, facebookEna
     </div>
     <div className="card auth-card">
       <div className="social-buttons">
-        <button type="button" className="secondary social-button" disabled={busy || !googleEnabled} onClick={() => socialSignIn('google')}>
+        <button type="button" className="secondary social-button" disabled={busy || !googleEnabled} onClick={googleSignIn}>
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48">
           <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.7-.4-4H24v7.6h11a9.4 9.4 0 0 1-4.1 6.2v5.2h6.6c3.9-3.6 6.1-8.8 6.1-15z"/>
           <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.2c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20.4 20.4 0 0 0 24 44z"/>
@@ -74,12 +74,8 @@ export function AuthForm({ initialError = '', googleEnabled = false, facebookEna
         </svg>
         Continue with Google
         </button>
-        <button type="button" className="secondary social-button" disabled={busy || !facebookEnabled} onClick={() => socialSignIn('facebook')}>
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="white" d="M13.6 20v-7h2.3l.4-2.8h-2.7V8.4c0-.8.3-1.4 1.5-1.4h1.4V4.5c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.1H8.2V13h2.4v7z"/></svg>
-          Continue with Facebook
-        </button>
       </div>
-      {(!googleEnabled || !facebookEnabled) && <small className="auth-provider-note">Unavailable sign-in options are currently disabled.</small>}
+      {!googleEnabled && <small className="auth-provider-note">Google sign-in is currently unavailable.</small>}
       <div className="auth-divider"><span>or continue with email</span></div>
       <form className="form" onSubmit={submit}>
         <label>Email address<input type="email" name="email" autoComplete="email" placeholder="you@example.com" required /></label>
