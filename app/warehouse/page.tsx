@@ -5,8 +5,8 @@ import { catalog } from '@/lib/data'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata = {
-  title: 'Doorstep Warehouse',
-  description: 'Browse Doorstep’s wholesale supply for people starting or growing a shop.'
+  title: 'DoorStep Warehouse',
+  description: 'Browse DoorStep’s wholesale supply for people starting or growing a shop.'
 }
 
 export default async function Warehouse({ searchParams }: {
@@ -19,8 +19,8 @@ export default async function Warehouse({ searchParams }: {
   const result = shop ? await catalog({ shopId:shop.id, query:q }) : { products: [], error: false }
 
   return <Frame>
-    <div className="crumb"><Link href="/shop">Shop</Link> › Doorstep Warehouse</div>
-    <Heading title="Doorstep Warehouse" sub="Wholesale supply for people starting or growing a shop."/>
+    <div className="crumb"><Link href="/shop">Shop</Link> › DoorStep Warehouse</div>
+    <Heading title="DoorStep Warehouse" sub="Wholesale supply for people starting or growing a shop."/>
     {shop?.location && <p className="muted">{shop.location}</p>}
     <div className="row wrap"><Link className="secondary" href="/shop">Explore other shops</Link>
       {shop && <Link className="secondary" href={'/shops/'+shop.id}>Warehouse shop page</Link>}</div>
@@ -31,6 +31,6 @@ export default async function Warehouse({ searchParams }: {
         result.products.length ? <div className="product-grid">{result.products.map(product => <ProductTile key={product.id} product={product}/>)}</div> :
           <Empty>{q ? 'No matching warehouse products.' : 'Warehouse products will appear here when they are listed.'}</Empty>}
     </section>
-    <p>Looking to sell your own products? <Link className="shop-link" href="/create?type=shop">Open a shop on Doorstep ›</Link></p>
+    <p>Looking to sell your own products? <Link className="shop-link" href="/create?type=shop">Open a shop on DoorStep ›</Link></p>
   </Frame>
 }

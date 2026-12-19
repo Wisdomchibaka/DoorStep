@@ -31,13 +31,13 @@ export async function Frame({ children, full = false }: { children: React.ReactN
     }
   }
   return <div className={'shell '+(full ? 'full' : '')}>
-    <header className="top"><Link className="brand" href="/shop">Doorstep<span>·</span></Link>
+    <header className="top"><Link className="brand" href="/shop">DoorStep<span>·</span></Link>
       <div className="row"><Link className="round" href="/search" aria-label="Search">⌕</Link>
       <Bag initialItems={bagItems} authenticated={Boolean(user)} visible={!full}/>
       {!user && <Link className="small-link" href="/auth">Sign in</Link>}</div>
     </header>
     <main className="content"><InstallAppBanner/>{children}</main>
-    <footer className="company-footer">Doorstep Technologies · <Link href="/privacy">Privacy policy</Link></footer>
+    <footer className="company-footer">DoorStep Technologies · <Link href="/privacy">Privacy policy</Link></footer>
     {!full && <Navigation/>}
   </div>
 }

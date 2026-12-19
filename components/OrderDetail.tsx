@@ -4,6 +4,7 @@ import { currentUser } from '@/lib/data'
 import { Frame } from './Frame'
 import { Heading, money } from './UI'
 import { perform } from '@/app/actions'
+import { displayShopName } from '@/lib/brand'
 
 export async function OrderDetail({ id, error }: { id: string, error?: string }) {
   const { db, user } = await currentUser()
@@ -34,7 +35,7 @@ export async function OrderDetail({ id, error }: { id: string, error?: string })
     return <form action={perform}><Hidden action="advance"/><input type="hidden" name="stage" value={stage}/><button className="primary">{label}</button></form>
   }
   return <Frame><div className="crumb"><Link href="/orders">Orders</Link> › Order #{id.slice(0,8)}</div>
-    <Heading title={(order.order_kind === 'supplier' ? 'Wholesale order #' : 'Order #')+id.slice(0,8)} sub={shop?.name}/>{error && <p role="alert" className="notice">{error}</p>}
+    <Heading title={(order.order_kind === 'supplier' ? 'Wholesale order #' : 'Order #')+id.slice(0,8)} sub={shop?.name ? displayShopName(shop.name) : undefined}/>{error && <p role="alert" className="notice">{error}</p>}
     <div className="card"><h2>Order timeline</h2><div className="timeline">
       {['ordered','packed','with_courier','arrived','received'].map(s => <span key={s} className={order.status === s ? 'current' : ''}>{s.replaceAll('_',' ')}</span>)}
     </div><p>Status: {order.status}</p></div>

@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { perform } from '@/app/actions'
 import { PhotoInput } from '@/components/PhotoInput'
+import { displayShopName } from '@/lib/brand'
 
 type ShopOption = { id: string; name: string; shop_type?: string }
 
@@ -38,7 +39,7 @@ export function ProductWizard({ shops, defaultShopId = '' }: { shops: ShopOption
     <section hidden={step !== 0}>
       <h2>Product details</h2>
       <label>Shop<select name="shop" required value={selectedShopId} onChange={event => setSelectedShopId(event.target.value)} disabled={!shops.length}>
-        <option value="" disabled>Select your shop</option>{shops.map(shop => <option value={shop.id} key={shop.id}>{shop.name} · {shop.shop_type || 'retail'}</option>)}
+        <option value="" disabled>Select your shop</option>{shops.map(shop => <option value={shop.id} key={shop.id}>{displayShopName(shop.name)} · {shop.shop_type || 'retail'}</option>)}
       </select></label>
       <label>Product name<input name="title" required maxLength={180} placeholder="e.g. Chitenje fabric"/></label>
       <label>Category<input name="category" maxLength={60} placeholder="e.g. Fashion"/></label>

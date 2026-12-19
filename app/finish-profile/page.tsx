@@ -31,7 +31,7 @@ export default async function FinishProfile({ searchParams }: { searchParams: Pr
   if (!user) redirect('/auth')
   const { data: profile } = await supabase.from('profiles').select('full_name,avatar_url,phone_whatsapp,home_area').eq('id', user.id).maybeSingle()
   return <main className="auth-page"><section className="auth-wrap">
-    <div className="auth-heading"><Link className="brand auth-brand" href="/shop"><span className="auth-mark" aria-hidden="true">D</span> Doorstep</Link><h1>Finish your profile</h1><p className="muted">Add a few details so people can reach you.</p></div>
+    <div className="auth-heading"><Link className="brand auth-brand" href="/shop"><span className="auth-mark" aria-hidden="true">D</span> DoorStep</Link><h1>Finish your profile</h1><p className="muted">Add a few details so people can reach you.</p></div>
     <form action={saveProfile} className="card form auth-card">
       {profile?.avatar_url && <img src={profile.avatar_url} alt="Your Google profile" width="64" height="64" style={{ borderRadius: '50%' }}/>}
       <input type="hidden" name="next" value={next}/>

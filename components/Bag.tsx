@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { mergeGuestBag, perform, removeBagItem, setBagQuantity } from '@/app/actions'
 import { quoteGuestBag } from '@/app/bag-pricing'
 import { money } from './UI'
@@ -78,10 +79,36 @@ export function Bag({ initialItems, authenticated, visible = true }: { initialIt
   const [undo, setUndo] = useState<BagItem | null>(null)
   const [guestQuote, setGuestQuote] = useState<{ key: string; prices: number[] | null; error?: string } | null>(null)
   const [quoteAttempt, setQuoteAttempt] = useState(0)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
   const router = useRouter()
   const guestLines = items.map(item => ({ productId: item.product_id, variantId: item.variant_id || null, quantity: item.qty }))
   const quoteKey = JSON.stringify(guestLines)
   useEffect(() => setItems(initialItems),[initialItems])
+  useEffect(() => {
+    if (!open) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeRef.current?.focus({ preventScroll: true })
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setOpen(false); return }
+      if (event.key !== 'Tab' || !dialogRef.current) return
+      const controls = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'
+      )).filter(element => element.getClientRects().length > 0)
+      if (!controls.length) return
+      const first = controls[0], last = controls[controls.length-1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => {
+      window.removeEventListener('keydown', handleKey)
+      document.body.style.overflow = previousOverflow
+      triggerRef.current?.focus({ preventScroll: true })
+    }
+  },[open])
   useEffect(() => {
     if (!authenticated) {
       const sync = () => setItems(readGuestItems())
@@ -139,12 +166,12 @@ export function Bag({ initialItems, authenticated, visible = true }: { initialIt
     setUndo(null)
   }
   return <>
-    <button className="bag-trigger" onClick={() => { setGuestQuote(null); setOpen(true) }} aria-label={`Open bag, ${count} items`}>
+    <button ref={triggerRef} className="bag-trigger" onClick={() => { setGuestQuote(null); setOpen(true) }} aria-label={`Open bag, ${count} items`}>
       <span aria-hidden="true">▣</span><span>Bag</span>{count > 0 && <b className="bag-count">{count > 99 ? '99+' : count}</b>}
     </button>
-    {open && <div className="overlay bag-overlay" onClick={() => setOpen(false)}>
-      <section className="sheet bag-sheet" role="dialog" aria-modal="true" aria-label="Your bag" onClick={event => event.stopPropagation()}>
-        <div className="handle"/><div className="row between"><div><h2>Your bag</h2><small>{count} {count === 1 ? 'item' : 'items'}</small></div><button className="secondary" onClick={() => setOpen(false)}>Close</button></div>
+    {open && typeof document !== 'undefined' && createPortal(<div className="overlay bag-overlay" onClick={() => setOpen(false)}>
+      <section ref={dialogRef} className="sheet bag-sheet" role="dialog" aria-modal="true" aria-label="Your bag" onClick={event => event.stopPropagation()}>
+        <div className="bag-header"><div className="handle"/><div className="row between"><div><h2>Your bag</h2><small>{count} {count === 1 ? 'item' : 'items'}</small></div><button ref={closeRef} className="secondary" onClick={() => setOpen(false)}>Close</button></div></div>
         {items.length ? <>
           <div className="bag-items">{items.map((item,index) => <article className="bag-item" key={item.id}>
             <Link className="bag-thumb" href={'/products/'+item.product_id} onClick={() => setOpen(false)}>{item.photo ? <img src={item.photo} alt=""/> : <span aria-hidden="true">▧</span>}</Link>
@@ -152,14 +179,14 @@ export function Bag({ initialItems, authenticated, visible = true }: { initialIt
               <div className="row bag-controls"><button aria-label={`Decrease ${item.title} quantity`} disabled={item.qty <= 1} onClick={() => changeQuantity(item,item.qty-1)}>−</button><span>{item.qty}</span><button aria-label={`Increase ${item.title} quantity`} onClick={() => changeQuantity(item,item.qty+1)}>+</button><button className="bag-remove" onClick={() => remove(item)}>Remove</button></div>
             </div>
           </article>)}</div>
-          <div className="row between bag-subtotal"><strong>Subtotal</strong><strong>{subtotal === null ? '—' : money(subtotal)}</strong></div>
+          <div className="bag-summary"><div className="row between bag-subtotal"><strong>Subtotal</strong><strong>{subtotal === null ? '—' : money(subtotal)}</strong></div>
           {activeQuote?.error && <p role="alert" className="notice">{activeQuote.error}{' '}
             <button className="secondary" onClick={() => { setGuestQuote(null); setQuoteAttempt(value => value+1) }}>Retry</button></p>}
           <p className="muted bag-note">Delivery fee is calculated at checkout.</p>
-          {(authenticated || subtotal !== null) && <Link className="primary bag-checkout" href={authenticated ? '/cart' : '/auth?next=%2Fcart'} onClick={() => setOpen(false)}>{authenticated ? 'Continue to checkout' : 'Sign in to checkout'}</Link>}
+          {(authenticated || subtotal !== null) && <Link className="primary bag-checkout" href={authenticated ? '/cart' : '/auth?next=%2Fcart'} onClick={() => setOpen(false)}>{authenticated ? 'Continue to checkout' : 'Sign in to checkout'}</Link>}</div>
         </> : <div className="empty bag-empty">Your bag is empty.<br/><Link className="shop-link" href="/shop" onClick={() => setOpen(false)}>Browse Shop ›</Link></div>}
         {undo && <p role="status" className="notice bag-undo">Item removed. <button onClick={restore}>Undo</button></p>}
       </section>
-    </div>}
+    </div>,document.body)}
   </>
 }

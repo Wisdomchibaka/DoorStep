@@ -31,8 +31,8 @@ export function AuthForm({ initialError = '', googleEnabled = false, returnTo = 
 
   return <div className="auth-wrap">
     <div className="auth-heading">
-      <Link className="brand auth-brand" href="/shop"><span className="auth-mark" aria-hidden="true">D</span> Doorstep</Link>
-      <h1>Welcome to Doorstep</h1>
+      <Link className="brand auth-brand" href="/shop"><span className="auth-mark" aria-hidden="true">D</span> DoorStep</Link>
+      <h1>Welcome to DoorStep</h1>
       <p className="muted">Shop, travel and connect with people across Malawi.</p>
     </div>
     <div className="card auth-card">
@@ -52,6 +52,6 @@ export function AuthForm({ initialError = '', googleEnabled = false, returnTo = 
       <Link href="/shop">Browse as a guest</Link>
       <p className="muted">By continuing, you agree to our <Link href="/privacy">Privacy Policy</Link>.</p>
     </div>
-    <footer className="company-footer">Doorstep Technologies</footer>
+    <footer className="company-footer">DoorStep Technologies</footer>
   </div>
 }

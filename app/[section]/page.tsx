@@ -11,6 +11,7 @@ import { ResaleWizard } from '@/components/ResaleWizard'
 import { randomUUID } from 'node:crypto'
 import { whatsappDigits } from '@/lib/whatsapp'
 import { quoteLines } from '@/lib/pricing'
+import { displayShopName, displayShopText } from '@/lib/brand'
 
 type Props = { params: Promise<{ section: string }>, searchParams: Promise<Record<string,string | undefined>> }
 const categories = [['Crafts','crafts'],['Fashion','fashion'],['Fresh Food','food'],['Electronics','electronics']]
@@ -31,7 +32,7 @@ export default async function Section({ params, searchParams }: Props) {
     content = <>
       {section === 'shop' ? <>
         <div className="row between"><Heading title="Shop" sub="Discover local shops and products."/><Link className="round" href="/search" aria-label="Search">⌕</Link></div>
-        <section className="card form"><h2>Doorstep Warehouse</h2><p>Shop Doorstep’s wholesale supply for your business.</p>
+        <section className="card form"><h2>DoorStep Warehouse</h2><p>Shop DoorStep’s wholesale supply for your business.</p>
           <Link className="primary" href="/warehouse">Browse warehouse</Link></section>
         <section><h2>Categories</h2><div className="category-grid">{categories.map(([label,image]) =>
           <Link key={label} className="category" href={'/search?category='+encodeURIComponent(label)}><Photo src={'/images/'+image+'.png'} label={label}/><strong>{label}</strong></Link>)}</div></section>
@@ -44,11 +45,11 @@ export default async function Section({ params, searchParams }: Props) {
           const whatsapp = whatsappDigits(s.whatsapp)
           return <article className="card shop-card" key={s.id}>
             <Link className="shop-card-main" href={'/shops/'+s.id}>
-              <span className="shop-card-title"><span className="avatar">{s.name.trim().slice(0,2).toUpperCase()}</span><span><strong>{s.name}</strong><small>{s.location}</small></span></span>
-              {s.tagline && <span className="shop-story">{s.tagline}</span>}{s.story && <span className="shop-story">{s.story}</span>}
+              <span className="shop-card-title"><span className="avatar">{s.name.trim().slice(0,2).toUpperCase()}</span><span><strong>{displayShopName(s.name)}</strong><small>{s.location}</small></span></span>
+              {s.tagline && <span className="shop-story">{displayShopText(s.name,s.tagline)}</span>}{s.story && <span className="shop-story">{displayShopText(s.name,s.story)}</span>}
               <span className="shop-card-meta">{s.shop_type === 'wholesale' ? 'Wholesale' : 'Retail'} · Visit shop ›</span>
             </Link>
-            {whatsapp && <a className="shop-card-whatsapp" href={'https://wa.me/'+whatsapp+'?text='+encodeURIComponent('Hi, I found your shop on Doorstep.')} target="_blank" rel="noreferrer">WhatsApp · {s.whatsapp}</a>}
+            {whatsapp && <a className="shop-card-whatsapp" href={'https://wa.me/'+whatsapp+'?text='+encodeURIComponent('Hi, I found your shop on DoorStep.')} target="_blank" rel="noreferrer">WhatsApp · {s.whatsapp}</a>}
           </article>
         })}</div> : <Empty>{term ? 'No matching shops.' : 'No shops published yet.'}</Empty>}
       </section>}
@@ -109,7 +110,7 @@ export default async function Section({ params, searchParams }: Props) {
       const { data: profile } = await db.from('profiles').select('*').eq('id',user.id).maybeSingle()
       const { data: myShops, error: myShopsError } = await db.from('shops').select('id,name,location').eq('owner_id',user.id).order('created_at',{ascending:false})
       content = <><Heading title="Me"/>{error}
-        <div className="card"><div className="row"><span className="avatar large">{(profile?.full_name || 'DM').slice(0,2).toUpperCase()}</span><div><h2>{profile?.full_name || 'Doorstep member'}</h2><small>{user.email || user.phone}</small></div></div></div>
+        <div className="card"><div className="row"><span className="avatar large">{(profile?.full_name || 'DM').slice(0,2).toUpperCase()}</span><div><h2>{profile?.full_name === 'Doorstep member' ? 'DoorStep member' : profile?.full_name || 'DoorStep member'}</h2><small>{user.email || user.phone}</small></div></div></div>
         <section><h2>Profile</h2><form action={perform} className="card form"><input type="hidden" name="action" value="profile"/><input type="hidden" name="returnTo" value="/me"/>
           <label>Name<input name="name" defaultValue={profile?.full_name || ''} required maxLength={120}/></label>
           <label>Home area<input name="location" defaultValue={profile?.home_area || ''}/></label><button className="primary">Save profile</button></form></section>
@@ -117,7 +118,7 @@ export default async function Section({ params, searchParams }: Props) {
           <form action={perform}><input type="hidden" name="action" value="signout"/><button className="secondary">Sign out</button></form></section>
         <section><div className="row between"><h2>Your shops</h2><Link className="secondary" href="/create?type=shop">Open a shop</Link></div>
           {myShopsError ? <Empty>Could not load your shops.</Empty> : myShops?.length ? myShops.map(s =>
-            <Link className="sheet-link" key={s.id} href={'/shops/'+s.id}>{s.name} · {s.location} ›</Link>) : <Empty>You have no published shops yet.</Empty>}
+            <Link className="sheet-link" key={s.id} href={'/shops/'+s.id}>{displayShopName(s.name)} · {s.location} ›</Link>) : <Empty>You have no published shops yet.</Empty>}
         </section>
       </>
     } else if (section === 'orders') {

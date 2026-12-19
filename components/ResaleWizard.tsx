@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { perform } from '@/app/actions'
 import { money, Photo } from '@/components/UI'
+import { displayShopName } from '@/lib/brand'
 
 type Source = { id: string; title: string; unit: string; min_order_qty: number; price_mwk: number; min_resale_price_mwk: number | null }
 type Variant = { id: string; label: string; price_mwk: number; stock: number }
@@ -18,7 +19,7 @@ export function ResaleWizard({ source, variants, shops, photo, error }: {
       <p>{money(source.price_mwk)} / {source.unit} · Supplier minimum {source.min_order_qty}</p></div></div>
     {!shops.length && <p className="notice">Create a published retail shop to list this product. <Link href="/create?type=shop">Open a shop ›</Link></p>}
     <label>Retail shop<select name="shop" required defaultValue=""><option value="" disabled>Select your shop</option>
-      {shops.map(shop => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></label>
+      {shops.map(shop => <option key={shop.id} value={shop.id}>{displayShopName(shop.name)}</option>)}</select></label>
     <label>Fulfillment<select name="fulfillment" defaultValue="hold_stock"><option value="hold_stock">I hold stock</option>
       <option value="order_on_request">Order from supplier when a customer buys</option></select></label>
     <label>Retail price per {source.unit} (MWK)<input name="price" type="number" min={source.min_resale_price_mwk || 1} max="1000000000" required/></label>
