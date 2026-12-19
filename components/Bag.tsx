@@ -33,8 +33,8 @@ function saveGuestItems(items: BagItem[]) {
 }
 const sameItem = (left: BagItem,right: Pick<BagItem,'product_id'|'variant_id'>) => left.product_id === right.product_id && (left.variant_id || null) === (right.variant_id || null)
 
-export function AddToBag({ product, authenticated, returnTo, variants = [], minQuantity = 1 }: {
-  product: Omit<BagItem,'id'|'qty'>, authenticated: boolean, returnTo: string, variants?: Array<{id:string;label:string;price_mwk:number;stock:number}>, minQuantity?: number
+export function AddToBag({ product, authenticated, returnTo, variants = [] }: {
+  product: Omit<BagItem,'id'|'qty'>, authenticated: boolean, returnTo: string, variants?: Array<{id:string;label:string;price_mwk:number;stock:number}>
 }) {
   const [added, setAdded] = useState(false)
   const [variantId, setVariantId] = useState('')
@@ -49,23 +49,23 @@ export function AddToBag({ product, authenticated, returnTo, variants = [], minQ
     <input type="hidden" name="action" value="cart"/><input type="hidden" name="id" value={product.product_id}/>
     <input type="hidden" name="returnTo" value={returnTo}/><input type="hidden" name="variant_id" value={variantId}/>
     {variantSelect}
-    <label className="sr-only" htmlFor="bag-quantity">Quantity</label><input id="bag-quantity" aria-label="Quantity" className="qty" type="number" name="quantity" min={minQuantity} max="1000000000" defaultValue={minQuantity} required/>
+    <label className="sr-only" htmlFor="bag-quantity">Quantity</label><input id="bag-quantity" aria-label="Quantity" className="qty" type="number" name="quantity" min="1" max="999" defaultValue="1" required/>
     <button className="primary" disabled={availableVariants.length > 0 && !selectedVariant}>Add to bag</button>
   </form>
   return <div className="inline-form">
     {variantSelect}
-    <label className="sr-only" htmlFor="guest-bag-quantity">Quantity</label><input id="guest-bag-quantity" aria-label="Quantity" className="qty" type="number" min={minQuantity} max="1000000000" defaultValue={minQuantity} required/>
+    <label className="sr-only" htmlFor="guest-bag-quantity">Quantity</label><input id="guest-bag-quantity" aria-label="Quantity" className="qty" type="number" min="1" max="999" defaultValue="1" required/>
     <button className="primary" onClick={event => {
       const input = event.currentTarget.parentElement?.querySelector('input') as HTMLInputElement | null
       if (!input?.reportValidity()) return
       if (availableVariants.length && !selectedVariant) return
       const quantity = Number(input.value)
-      if (!Number.isSafeInteger(quantity) || quantity < minQuantity || quantity > 1000000000) return
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999) return
       const items = readGuestItems()
       const item = {...product,variant_id:selectedVariant?.id || null,variant_label:selectedVariant?.label || null,price_mwk:selectedVariant?.price_mwk ?? product.price_mwk}
       const current = items.find(row => sameItem(row,item))
-      if (current) current.qty = Math.min(1000000000,current.qty+quantity)
-      else items.push({ ...item, id: product.product_id+(selectedVariant ? ':'+selectedVariant.id : ''), qty: quantity })
+      if (current) current.qty = Math.min(999,current.qty+quantity)
+      else items.push({ ...item, id: product.product_id+(selectedVariant ? ':'+selectedVariant.id : ''), qty: Math.min(999,quantity) })
       saveGuestItems(items); setAdded(true); window.setTimeout(() => setAdded(false),1800)
     }} disabled={availableVariants.length > 0 && !selectedVariant}>{added ? 'Added' : 'Add to bag'}</button>
   </div>
@@ -96,7 +96,7 @@ export function Bag({ initialItems, authenticated, visible = true }: { initialIt
   const count = items.reduce((sum,item) => sum+item.qty,0)
   const subtotal = items.reduce((sum,item) => sum+item.qty*item.price_mwk,0)
   const changeQuantity = async (item: BagItem, quantity: number) => {
-    if (quantity < 1 || quantity > 1000000000) return
+    if (quantity < 1 || quantity > 999) return
     if (authenticated) { await setBagQuantity(item.product_id,quantity,item.variant_id || null); router.refresh() }
     else { const next = items.map(row => sameItem(row,item) ? {...row,qty:quantity} : row); setItems(next); saveGuestItems(next) }
   }

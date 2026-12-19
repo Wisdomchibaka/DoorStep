@@ -7,8 +7,8 @@ export function likeText(value: string) {
 export async function catalog(options: { query?: string, category?: string, shopId?: string } = {}) {
   const db = await createClient()
   const base = () => {
-    let query = db.from('product_storefront').select('id,title,price_mwk,description,shop_id,stock,unit,min_order_qty,allow_resale,supplier_name')
-      .eq('status','active').eq('resale_paused',false).order('created_at',{ascending:false}).limit(100)
+    let query = db.from('products').select('id,title,price_mwk,description,shop_id,stock')
+      .eq('status','active').order('created_at',{ascending:false}).limit(100)
     if (options.shopId) query = query.eq('shop_id',options.shopId)
     return query
   }
