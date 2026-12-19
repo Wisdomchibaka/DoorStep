@@ -62,9 +62,33 @@ export async function perform(form: FormData) {
       if (error) throw error
       destination = '/orders'
     } else if (action === 'book') {
-      const { error } = await supabase.rpc('book_listing',{p_listing:id,p_qty:number(form,'quantity')})
+      const { data: job, error } = await supabase.rpc('book_listing',{p_listing:id,p_qty:number(form,'quantity')})
       if (error) throw error
-      destination = '/orders'
+      destination = job ? '/jobs/'+job : '/orders'
+    } else if (action === 'acceptRequest') {
+      const vehicle = value(form,'vehicle')
+      if (!uuid(vehicle)) throw new Error('Select a vehicle.')
+      const { data: job, error } = await supabase.rpc('accept_request',{p_request:id,p_vehicle:vehicle})
+      if (error) throw error
+      destination = job ? '/jobs/'+job : '/orders'
+    } else if (action === 'startJob' || action === 'completeJob') {
+      const { error } = action === 'startJob'
+        ? await supabase.rpc('start_job',{p_job:id})
+        : await supabase.rpc('complete_job',{p_job:id})
+      if (error) throw error
+      destination = '/jobs/'+id
+    } else if (action === 'reviewJob') {
+      const rating = number(form,'rating')
+      if (rating > 5) throw new Error('Rating must be between 1 and 5.')
+      const { error } = await supabase.rpc('submit_review',{p_job:id,p_rating:rating,p_tags:[],p_comment:value(form,'comment')})
+      if (error) throw error
+      destination = '/jobs/'+id
+    } else if (action === 'replyReview') {
+      const job = value(form,'job')
+      if (!uuid(job)) throw new Error('Invalid booking.')
+      const { error } = await supabase.rpc('reply_review',{p_review:id,p_reply:value(form,'reply')})
+      if (error) throw error
+      destination = '/jobs/'+job
     } else if (action === 'advance') {
       const stage = value(form,'stage')
       if (!['packed','arrived','received'].includes(stage)) throw new Error('Invalid order stage.')
@@ -105,8 +129,20 @@ export async function perform(form: FormData) {
     } else if (action === 'product') {
       const shop = value(form,'shop')
       if (!uuid(shop)) throw new Error('Select a shop.')
+      const categoryName = value(form,'category')
+      let categoryId: string | null = null
+      if (categoryName) {
+        const { data: existing, error: categoryError } = await supabase.from('categories').select('id').eq('shop_id',shop).eq('name',categoryName).maybeSingle()
+        if (categoryError) throw categoryError
+        if (existing) categoryId = existing.id
+        else {
+          const { data: created, error } = await supabase.from('categories').insert({shop_id:shop,name:categoryName}).select('id').single()
+          if (error || !created) throw error || new Error('Could not create category.')
+          categoryId = created.id
+        }
+      }
       const photo = await uploadPhoto(supabase,form,user.id,'product-photos')
-      const { data: product, error } = await supabase.from('products').insert({shop_id:shop,title:value(form,'title'),description:value(form,'description'),price_mwk:number(form,'price'),stock:number(form,'stock'),status:'active'}).select('id').single()
+      const { data: product, error } = await supabase.from('products').insert({shop_id:shop,category_id:categoryId,title:value(form,'title'),description:value(form,'description'),price_mwk:number(form,'price'),stock:number(form,'stock'),status:'active'}).select('id').single()
       if (error || !product) throw error || new Error('Could not create product.')
       if (photo) {
         const result = await supabase.from('product_photos').insert({product_id:product.id,url:photo,sort_order:0})
@@ -140,7 +176,7 @@ export async function perform(form: FormData) {
   }
   if (failure) {
     const back = value(form,'returnTo')
-    const allowed = /^\/(create|cart|me|products\/[0-9a-f-]+|shops\/[0-9a-f-]+|vehicles\/[0-9a-f-]+|orders\/[0-9a-f-]+)(\?[^#]*)?$/i
+    const allowed = /^\/(create|cart|me|move|products\/[0-9a-f-]+|shops\/[0-9a-f-]+|vehicles\/[0-9a-f-]+|orders\/[0-9a-f-]+|jobs\/[0-9a-f-]+)(\?[^#]*)?$/i
     redirect((allowed.test(back) ? back : '/me')+(back.includes('?') && allowed.test(back) ? '&' : '?')+'error='+encodeURIComponent(failure))
   }
   revalidatePath('/', 'layout')

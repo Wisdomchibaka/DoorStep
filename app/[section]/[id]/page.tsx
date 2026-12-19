@@ -5,6 +5,7 @@ import { Action, Badge, Empty, Heading, money, Photo, ProductTile } from '@/comp
 import { Share } from '@/components/Share'
 import { catalog, currentUser, listings } from '@/lib/data'
 import { OrderDetail } from '@/components/OrderDetail'
+import { JobDetail } from '@/components/JobDetail'
 
 export default async function Detail({ params, searchParams }: {
   params: Promise<{ section: string, id: string }>, searchParams: Promise<{ error?: string }>
@@ -15,6 +16,7 @@ export default async function Detail({ params, searchParams }: {
   const error = (await searchParams).error
   let content: React.ReactNode
   if (section === 'orders') return <OrderDetail id={id} error={error}/>
+  if (section === 'jobs') return <JobDetail id={id} error={error}/>
   if (section === 'products') {
     const { data: p } = await db.from('products').select('*').eq('id',id).eq('status','active').maybeSingle()
     if (!p) notFound()
@@ -38,7 +40,7 @@ export default async function Detail({ params, searchParams }: {
   } else if (section === 'shops') {
     const { data: shop } = await db.from('shops').select('*').eq('id',id).maybeSingle()
     if (!shop) notFound()
-    const { products } = await catalog()
+    const { products } = await catalog({ shopId: id })
     content = <><div className="crumb"><Link href="/shop">Shop</Link> › {shop.name}</div>
       <Heading title={shop.name} sub={shop.location}/><p>{shop.story}</p>{error && <p className="notice">{error}</p>}
       <Action action="follow" id={id} returnTo={'/shops/'+id}>Follow shop</Action>
