@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
   const db = await createClient()
 
   if (section === 'products') {
-    const { data: product } = await db.from('products').select('id,shop_id,title,description').eq('id',id).eq('status','active').maybeSingle()
+    const { data: product } = await db.from('product_storefront').select('id,shop_id,title,description').eq('id',id).eq('status','active').maybeSingle()
     if (!product) return {}
     const [{ data: shop },{ data: photo }] = await Promise.all([
       db.from('shop_storefront').select('name').eq('id',product.shop_id).maybeSingle(),
@@ -53,25 +53,32 @@ export default async function Detail({ params, searchParams }: {
   if (section === 'orders') return <OrderDetail id={id} error={error}/>
   if (section === 'jobs') return <JobDetail id={id} error={error}/>
   if (section === 'products') {
-    const { data: p } = await db.from('products').select('*').eq('id',id).eq('status','active').maybeSingle()
+    const { data: p } = await db.from('product_storefront').select('*').eq('id',id).eq('status','active').maybeSingle()
     if (!p) notFound()
     const [{ data: photos },{ data: shop },{ data: price },{ data: reviews },{ data: variants }] = await Promise.all([
       db.from('product_photos').select('url').eq('product_id',id).order('sort_order'),
-      db.from('shop_storefront').select('name,whatsapp').eq('id',p.shop_id).maybeSingle(),
+      db.from('shop_storefront').select('name,whatsapp,shop_type').eq('id',p.shop_id).maybeSingle(),
       db.from('product_catalog_prices').select('price_mwk').eq('product_id',id).is('variant_id',null).maybeSingle(),
       db.from('product_reviews').select('rating,comment').eq('product_id',id).eq('is_hidden',false),
       db.from('product_variants').select('id,label,price_mwk,stock').eq('product_id',id).order('created_at')
     ])
+    const tiers = Array.isArray(p.bulk_prices) ? p.bulk_prices.flatMap(tier =>
+      tier && typeof tier === 'object' && !Array.isArray(tier) && typeof tier.min_qty === 'number' && typeof tier.price_mwk === 'number'
+        ? [{min_qty:tier.min_qty,price_mwk:tier.price_mwk}] : []) : []
     const startingPrice = variants?.length ? Math.min(...variants.map(variant => Number(variant.price_mwk))) : Number(price?.price_mwk ?? p.price_mwk)
     content = <>
       <div className="crumb"><Link href="/shop">Shop</Link> › {p.title}</div>
       <ProductGallery photos={photos || []} title={p.title}/>
       <Heading title={p.title}/>{error && <p className="notice">{error}</p>}
-      <p className="price">{variants?.length ? 'From '+money(startingPrice) : money(price?.price_mwk ?? p.price_mwk)}</p>
+      <p className="price">{variants?.length ? 'From '+money(startingPrice) : money(price?.price_mwk ?? p.price_mwk)} / {p.unit || 'item'}</p>
+      {Number(p.min_order_qty || 1) > 1 && <p className="badge blue">Minimum order: {p.min_order_qty} {p.unit}</p>}
+      {!!tiers?.length && <section className="card"><h2>Bulk prices</h2>{tiers.map((tier,i) => <p key={i}>{tier.min_qty}+ {p.unit}: {money(tier.price_mwk)} each</p>)}</section>}
       <Link className="small-link" href={'/shops/'+p.shop_id}>{shop?.name || 'View shop'} ›</Link>
+      {p.supplier_name && <p className="muted">Supplied by {p.supplier_name}</p>}
       <p>{p.description}</p>
-      <div className="row wrap"><AddToBag product={{product_id:id,title:p.title,price_mwk:startingPrice,photo:photos?.[0]?.url || null}} variants={variants?.map(variant => ({...variant,price_mwk:Number(variant.price_mwk)})) || []} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
+      <div className="row wrap"><AddToBag product={{product_id:id,title:p.title,price_mwk:startingPrice,photo:photos?.[0]?.url || null}} minQuantity={Number(p.min_order_qty || 1)} variants={variants?.map(variant => ({...variant,price_mwk:Number(variant.price_mwk)})) || []} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
         <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action>
+        {shop?.shop_type === 'wholesale' && p.allow_resale && <Link className="secondary" href={'/resell?source='+id}>Resell this product</Link>}
         <Share title={p.title+' · '+(shop?.name || 'Doorstep')} description={'See '+p.title+' from '+(shop?.name || 'this shop')+' on Doorstep.'} url={'/products/'+id}/></div>
       <section><h2>Reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet.</Empty>}</section>
     </>
@@ -89,6 +96,7 @@ export default async function Detail({ params, searchParams }: {
     const phone = shop.phone ? String(shop.phone).replace(/[^+\d]/g,'') : ''
     const whatsapp = whatsappDigits(shop.whatsapp)
     const { data: shopOrders } = owner ? await db.from('orders').select('id,status,total_mwk,created_at').eq('shop_id',id).order('created_at',{ascending:false}).limit(10) : {data:[]}
+    const { data: managedProducts } = owner ? await db.from('products').select('id,title,status,allow_resale,resale_paused').eq('shop_id',id).order('created_at',{ascending:false}) : {data:[]}
     content = <><div className="crumb"><Link href="/shop">Shop</Link> › {shop.name}</div>
       {shop.cover_url && <div className="hero-photo"><Photo src={shop.cover_url} label={shop.name+' cover'}/></div>}
       <div className="shop-profile-heading">
@@ -118,6 +126,15 @@ export default async function Detail({ params, searchParams }: {
         {selectedCategory && <input type="hidden" name="category" value={selectedCategory.name}/>}<button className="primary">Search</button></form>
       {owner && <section className="seller-dashboard">
         <h2>Seller dashboard</h2><nav className="segments wrap"><a href="#products">Products</a><a href="#categories">Categories</a><a href="#orders">Orders</a><a href="#messages">Messages</a><a href="#settings">Settings</a></nav>
+        <div className="card form"><h3>Manage listings</h3>{managedProducts?.length ? managedProducts.map(product =>
+          <div className="row between wrap" key={product.id}><div><strong>{product.title}</strong><small> · {product.resale_paused ? 'Resale paused' : product.status}</small></div>
+            {shop.shop_type === 'wholesale' && <form action={perform}><input type="hidden" name="action" value="resalePermission"/>
+              <input type="hidden" name="id" value={product.id}/><input type="hidden" name="enabled" value={String(!product.allow_resale)}/>
+              <input type="hidden" name="returnTo" value={'/shops/'+id}/><button className="secondary">{product.allow_resale ? 'Revoke resale permission' : 'Allow reselling'}</button></form>}
+            {shop.shop_type === 'retail' && (product.status === 'draft' || product.resale_paused) &&
+              <form action={perform}><input type="hidden" name="action" value="publishResale"/><input type="hidden" name="id" value={product.id}/>
+                <input type="hidden" name="shop" value={id}/><input type="hidden" name="returnTo" value={'/shops/'+id}/><button className="primary">Publish resale listing</button></form>}
+          </div>) : <p>No listings yet.</p>}</div>
         <div id="categories" className="card form"><h3>Categories</h3>{shopCategories?.length ? shopCategories.map(category => <div className="row between" key={category.id}>
           <span>{category.name}</span><form action={perform}><input type="hidden" name="action" value="categoryDelete"/><input type="hidden" name="id" value={category.id}/><input type="hidden" name="shop" value={id}/><button className="secondary">Delete</button></form></div>) : <p>No categories yet.</p>}
           <form action={perform} className="row"><input type="hidden" name="action" value="categoryAdd"/><input type="hidden" name="shop" value={id}/><label>New category<input name="name" maxLength={60} required/></label><button className="primary">Add category</button></form></div>
