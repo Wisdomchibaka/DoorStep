@@ -21,6 +21,9 @@ Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.e
 - Profile editing, saved products, shop follows, a global bag with guest-to-account cart merge, and pay-on-delivery checkout
 - Shop, product, vehicle and request publishing with optional photo uploads
 - Booking, order timeline, courier receipt upload, checker review and shipment audit trail
+- Doorstep Warehouse at `/warehouse`, with a separate catalog for Doorstep-managed wholesale products
+
+The warehouse uses the usual shop dashboard. Its owner can add products from the warehouse shop page and manage orders there. Products appear in the warehouse catalog once published. The initial warehouse setup is in `supabase/seed_doorstep_warehouse.sql` and requires a single existing shop owner. It creates the shop and a general category without adding inventory.
 
 Google sign-in requires the Google provider in Supabase Auth and the OAuth callback URL `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback` in Google Cloud. Set the Supabase Site URL to the production domain and allow localhost, production, and preview redirect URLs. The app uses Supabase session refresh cookies to retain sign-in across visits. Sessions can expire or be revoked by security settings. Clearing browser site data also removes the session.
 
