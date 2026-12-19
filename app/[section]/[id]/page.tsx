@@ -6,14 +6,17 @@ import { Share } from '@/components/Share'
 import { catalog, currentUser, listings } from '@/lib/data'
 import { OrderDetail } from '@/components/OrderDetail'
 import { JobDetail } from '@/components/JobDetail'
+import { AddToBag } from '@/components/Bag'
+import { perform } from '@/app/actions'
 
 export default async function Detail({ params, searchParams }: {
-  params: Promise<{ section: string, id: string }>, searchParams: Promise<{ error?: string }>
+  params: Promise<{ section: string, id: string }>, searchParams: Promise<{ error?: string, q?: string, category?: string }>
 }) {
   const { section, id } = await params
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound()
   const { db, user } = await currentUser()
-  const error = (await searchParams).error
+  const query = await searchParams
+  const error = query.error
   let content: React.ReactNode
   if (section === 'orders') return <OrderDetail id={id} error={error}/>
   if (section === 'jobs') return <JobDetail id={id} error={error}/>
@@ -33,35 +36,72 @@ export default async function Detail({ params, searchParams }: {
       <p className="price">{money(price?.price_mwk ?? p.price_mwk)}</p>
       <Link className="small-link" href={'/shops/'+p.shop_id}>{shop?.name || 'View shop'} ›</Link>
       <p>{p.description}</p>
-      <div className="row wrap"><Action action="cart" id={id} quantity returnTo={'/products/'+id}>Add to bag</Action>
+      <div className="row wrap"><AddToBag product={{product_id:id,title:p.title,price_mwk:Number(price?.price_mwk ?? p.price_mwk),photo:photos?.[0]?.url || null}} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
         <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action></div>
       <section><h2>Reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet.</Empty>}</section>
     </>
   } else if (section === 'shops') {
-    const { data: shop } = await db.from('shops').select('*').eq('id',id).maybeSingle()
+    const [{ data: shop },{ data: shopCategories },{ data: rating },{ data: followed }] = await Promise.all([
+      db.from('shop_storefront').select('*').eq('id',id).maybeSingle(),
+      db.from('categories').select('id,name,sort_order').eq('shop_id',id).order('sort_order'),
+      db.from('shop_rating_summary').select('average_rating,review_count').eq('shop_id',id).maybeSingle(),
+      user ? db.from('follows').select('shop_id').eq('user_id',user.id).eq('shop_id',id).maybeSingle() : Promise.resolve({data:null})
+    ])
     if (!shop) notFound()
-    const { products, error: catalogError } = await catalog({ shopId: id })
+    const selectedCategory = shopCategories?.find(category => category.name === query.category)
+    const { products, error: catalogError } = await catalog({ shopId: id, query:query.q, category:selectedCategory?.name })
     const owner = user?.id === shop.owner_id
+    const phone = shop.phone ? String(shop.phone).replace(/[^+\d]/g,'') : ''
+    const whatsapp = shop.whatsapp ? String(shop.whatsapp).replace(/\D/g,'') : ''
+    const { data: shopOrders } = owner ? await db.from('orders').select('id,status,total_mwk,created_at').eq('shop_id',id).order('created_at',{ascending:false}).limit(10) : {data:[]}
     content = <><div className="crumb"><Link href="/shop">Shop</Link> › {shop.name}</div>
       {shop.cover_url && <div className="hero-photo"><Photo src={shop.cover_url} label={shop.name+' cover'}/></div>}
       <div className="shop-profile-heading">
         {shop.logo_url && <div className="shop-profile-logo"><Photo src={shop.logo_url} label={shop.name+' logo'}/></div>}
-        <Heading title={shop.name} sub={shop.location}/>
+        <div><div className="row wrap"><Heading title={shop.name} sub={shop.location}/><span className="badge blue">{shop.shop_type === 'wholesale' ? 'WHOLESALE' : 'RETAIL'}</span>
+          {shop.status !== 'published' && owner && <span className="badge orange">{String(shop.status).toUpperCase()}</span>}</div>
+          <small>{rating ? '★ '+Number(rating.average_rating).toFixed(1)+' · '+rating.review_count+' reviews' : 'No reviews yet'}</small></div>
       </div>
-      {shop.story && <p className="shop-description">{shop.story}</p>}{error && <p className="notice">{error}</p>}
-      {owner ? <div className="row wrap"><Link className="primary" href={'/create?type=product&shop='+id}>Add a product</Link>
-        <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop home page</Link></div> :
-        <Action action="follow" id={id} returnTo={'/shops/'+id}>Follow shop</Action>}
-      <section><h2>Products</h2>{catalogError ? <div className="card empty">Could not load products.</div> :
+      {shop.tagline && <p className="shop-tagline">{shop.tagline}</p>}{shop.story && <p className="shop-description">{shop.story}</p>}
+      {shop.sourcing_note && <p className="muted">{shop.sourcing_note}</p>}{error && <p className="notice">{error}</p>}
+      <div className="row wrap shop-contact-actions">
+        {phone && <a className="secondary" href={'tel:'+phone}>Call</a>}
+        {whatsapp && <a className="secondary" href={'https://wa.me/'+whatsapp} target="_blank" rel="noreferrer">WhatsApp</a>}
+        {shop.email && <a className="secondary" href={'mailto:'+shop.email}>Email</a>}
+        <Share title={'Doorstep shop · '+shop.name}/>
+        {owner ? <><Link className="primary" href={'/create?type=product&shop='+id}>Add a product</Link>
+          <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop</Link></> :
+          user ? <Action action={followed ? 'unfollow' : 'follow'} id={id} returnTo={'/shops/'+id}>{followed ? 'Following · Unfollow' : 'Follow shop'}</Action> :
+            <Link className="secondary" href="/auth">Sign in to follow</Link>}
+      </div>
+      {shopCategories?.length ? <nav className="shop-category-chips" aria-label="Shop categories">
+        <Link className={!selectedCategory ? 'selected' : ''} href={'/shops/'+id}>All</Link>
+        {shopCategories.map(category => <Link className={selectedCategory?.id === category.id ? 'selected' : ''} key={category.id}
+          href={'/shops/'+id+'?category='+encodeURIComponent(category.name)}>{category.name}</Link>)}
+      </nav> : null}
+      <form className="search-form shop-search" action={'/shops/'+id}><input name="q" defaultValue={query.q} placeholder="Search this shop"/>
+        {selectedCategory && <input type="hidden" name="category" value={selectedCategory.name}/>}<button className="primary">Search</button></form>
+      {owner && <section className="seller-dashboard">
+        <h2>Seller dashboard</h2><nav className="segments wrap"><a href="#products">Products</a><a href="#categories">Categories</a><a href="#orders">Orders</a><a href="#messages">Messages</a><a href="#settings">Settings</a></nav>
+        <div id="categories" className="card form"><h3>Categories</h3>{shopCategories?.length ? shopCategories.map(category => <div className="row between" key={category.id}>
+          <span>{category.name}</span><form action={perform}><input type="hidden" name="action" value="categoryDelete"/><input type="hidden" name="id" value={category.id}/><input type="hidden" name="shop" value={id}/><button className="secondary">Delete</button></form></div>) : <p>No categories yet.</p>}
+          <form action={perform} className="row"><input type="hidden" name="action" value="categoryAdd"/><input type="hidden" name="shop" value={id}/><label>New category<input name="name" maxLength={60} required/></label><button className="primary">Add category</button></form></div>
+        <div id="orders"><h3>Recent shop orders</h3>{shopOrders?.length ? shopOrders.map(order => <p key={order.id}><Link href={'/orders/'+order.id}>Order {order.id.slice(0,8)} · {order.status} · {money(order.total_mwk)}</Link></p>) : <Empty>No orders yet.</Empty>}</div>
+        <div id="messages"><h3>Messages</h3><p className="muted">In-app messaging is not enabled yet. Customers can reach you using the contact buttons you made public.</p></div>
+        <div id="settings"><h3>Shop settings</h3><div className="row wrap"><Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop details</Link>
+          <form action={perform}><input type="hidden" name="action" value="shopStatus"/><input type="hidden" name="id" value={id}/><input type="hidden" name="status" value={shop.status === 'paused' ? 'published' : 'paused'}/>
+            <button className="secondary">{shop.status === 'paused' ? 'Resume shop' : 'Pause shop'}</button></form></div></div>
+      </section>}
+      <section id="products"><h2>{query.q ? 'Matching products' : 'Products'}</h2>{catalogError ? <div className="card empty">Could not load products.</div> :
         products.length ? <div className="product-grid">{products.map(p => <ProductTile key={p.id} product={p}/>)}</div> :
-          <div className="card empty">No products published yet.{owner && <> <Link className="shop-link" href={'/create?type=product&shop='+id}>Add your first product ›</Link></>}</div>}</section></>
+          <div className="card empty">{query.q ? 'No matching products.' : 'No products published yet.'}{owner && <> <Link className="shop-link" href={'/create?type=product&shop='+id}>Add your first product ›</Link></>}</div>}</section></>
   } else if (section === 'vehicles') {
     const { data: l } = await db.from('active_listings').select('*').eq('id',id).maybeSingle()
     if (!l) notFound()
     const { data: rating } = await db.from('driver_rating_summary').select('*').eq('driver_id',l.owner_id).eq('rating_group',l.vehicle_type === 'kabaza' ? 'motorbike' : 'car_truck').maybeSingle()
     const { data: contact } = user ? await db.rpc('contact_for',{p_profile:l.owner_id}) : { data: null }
     const phone = typeof contact === 'string' ? contact.replace(/[^+\d]/g,'') : ''
-    content = <><div className="crumb"><Link href="/move">Move</Link> › Vehicle details</div>
+    content = <><div className="crumb"><Link href="/travel">Travel</Link> › Vehicle details</div>
       <div className="hero-photo"><Photo src={l.photo_url} label={l.vehicle_type}/></div>
       <Badge type={l.vehicle_type}/><Heading title={l.origin_rank+' → '+l.destination}/>
       <p>★ {rating ? Number(rating.average_rating).toFixed(1)+' · '+rating.review_count : 'No reviews yet'}</p>

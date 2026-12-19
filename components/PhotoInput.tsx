@@ -4,18 +4,17 @@ import { useRef, useState, type ChangeEvent } from 'react'
 
 const MAX_BYTES = 150_000
 
-async function preparePhoto(file: File): Promise<File> {
+async function preparePhoto(file: File, maxDimension: number): Promise<File> {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     throw new Error('Choose a JPEG, PNG or WebP photo.')
   }
-  if (file.size <= MAX_BYTES) return file
-
   const image = await createImageBitmap(file)
   try {
+    if (file.size <= MAX_BYTES && Math.max(image.width,image.height) <= maxDimension) return file
     const canvas = document.createElement('canvas')
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Photo processing is unavailable in this browser.')
-    let scale = Math.min(1, 1600 / Math.max(image.width, image.height))
+    let scale = Math.min(1, maxDimension / Math.max(image.width, image.height))
     for (let sizeAttempt = 0; sizeAttempt < 10; sizeAttempt++, scale *= 0.75) {
       canvas.width = Math.max(1, Math.round(image.width * scale))
       canvas.height = Math.max(1, Math.round(image.height * scale))
@@ -34,7 +33,7 @@ async function preparePhoto(file: File): Promise<File> {
   }
 }
 
-export function PhotoInput({ name = 'photo', label = 'Photo (optional)' }: { name?: string, label?: string }) {
+export function PhotoInput({ name = 'photo', label = 'Photo (optional)', maxDimension = 1600 }: { name?: string, label?: string, maxDimension?: number }) {
   const [message, setMessage] = useState('')
   const generation = useRef(0)
   async function change(event: ChangeEvent<HTMLInputElement>) {
@@ -47,7 +46,7 @@ export function PhotoInput({ name = 'photo', label = 'Photo (optional)' }: { nam
     input.setCustomValidity('Preparing photo.')
     setMessage('Preparing photo…')
     try {
-      const prepared = await preparePhoto(file)
+      const prepared = await preparePhoto(file,maxDimension)
       if (current !== generation.current) return
       if (prepared !== file) {
         const transfer = new DataTransfer()
@@ -66,6 +65,6 @@ export function PhotoInput({ name = 'photo', label = 'Photo (optional)' }: { nam
   }
   return <label>{label}
     <input type="file" name={name} accept="image/jpeg,image/png,image/webp" onChange={change}/>
-    <small aria-live="polite">{message || 'Large photos are resized automatically.'}</small>
+    <small aria-live="polite">{message || `Photos are resized to ${maxDimension}px and under 150 KB when needed.`}</small>
   </label>
 }
