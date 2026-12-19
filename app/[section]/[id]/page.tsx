@@ -8,6 +8,7 @@ import { catalog, currentUser, listings } from '@/lib/data'
 import { OrderDetail } from '@/components/OrderDetail'
 import { JobDetail } from '@/components/JobDetail'
 import { AddToBag } from '@/components/Bag'
+import { ProductGallery } from '@/components/ProductGallery'
 import { perform } from '@/app/actions'
 import { createClient } from '@/lib/supabase/server'
 import { whatsappDigits } from '@/lib/whatsapp'
@@ -54,20 +55,22 @@ export default async function Detail({ params, searchParams }: {
   if (section === 'products') {
     const { data: p } = await db.from('products').select('*').eq('id',id).eq('status','active').maybeSingle()
     if (!p) notFound()
-    const [{ data: photos },{ data: shop },{ data: price },{ data: reviews }] = await Promise.all([
+    const [{ data: photos },{ data: shop },{ data: price },{ data: reviews },{ data: variants }] = await Promise.all([
       db.from('product_photos').select('url').eq('product_id',id).order('sort_order'),
       db.from('shop_storefront').select('name,whatsapp').eq('id',p.shop_id).maybeSingle(),
       db.from('product_catalog_prices').select('price_mwk').eq('product_id',id).is('variant_id',null).maybeSingle(),
-      db.from('product_reviews').select('rating,comment').eq('product_id',id).eq('is_hidden',false)
+      db.from('product_reviews').select('rating,comment').eq('product_id',id).eq('is_hidden',false),
+      db.from('product_variants').select('id,label,price_mwk,stock').eq('product_id',id).order('created_at')
     ])
+    const startingPrice = variants?.length ? Math.min(...variants.map(variant => Number(variant.price_mwk))) : Number(price?.price_mwk ?? p.price_mwk)
     content = <>
       <div className="crumb"><Link href="/shop">Shop</Link> › {p.title}</div>
-      <div className="hero-photo"><Photo src={photos?.[0]?.url} label={p.title}/></div>
+      <ProductGallery photos={photos || []} title={p.title}/>
       <Heading title={p.title}/>{error && <p className="notice">{error}</p>}
-      <p className="price">{money(price?.price_mwk ?? p.price_mwk)}</p>
+      <p className="price">{variants?.length ? 'From '+money(startingPrice) : money(price?.price_mwk ?? p.price_mwk)}</p>
       <Link className="small-link" href={'/shops/'+p.shop_id}>{shop?.name || 'View shop'} ›</Link>
       <p>{p.description}</p>
-      <div className="row wrap"><AddToBag product={{product_id:id,title:p.title,price_mwk:Number(price?.price_mwk ?? p.price_mwk),photo:photos?.[0]?.url || null}} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
+      <div className="row wrap"><AddToBag product={{product_id:id,title:p.title,price_mwk:startingPrice,photo:photos?.[0]?.url || null}} variants={variants?.map(variant => ({...variant,price_mwk:Number(variant.price_mwk)})) || []} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
         <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action>
         <Share title={p.title+' · '+(shop?.name || 'Doorstep')} description={'See '+p.title+' from '+(shop?.name || 'this shop')+' on Doorstep.'} url={'/products/'+id}/></div>
       <section><h2>Reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet.</Empty>}</section>

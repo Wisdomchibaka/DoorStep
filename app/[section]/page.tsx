@@ -5,6 +5,7 @@ import { Action, Badge, Empty, Heading, money, Photo, ProductTile } from '@/comp
 import { catalog, currentUser, likeText, listings } from '@/lib/data'
 import { perform } from '@/app/actions'
 import { PhotoInput } from '@/components/PhotoInput'
+import { ProductWizard } from '@/components/ProductWizard'
 import { ShopWizard } from '@/components/ShopWizard'
 import { randomUUID } from 'node:crypto'
 import { whatsappDigits } from '@/lib/whatsapp'
@@ -114,12 +115,17 @@ export default async function Section({ params, searchParams }: Props) {
       </>}</>
     } else if (section === 'cart') {
       full = true
-      const { data: items, error: cartError } = await db.from('cart_items').select('id,qty,product_id').eq('user_id',user.id)
-      const { data: cartProducts } = await db.from('products').select('id,title,shop_id').in('id',(items || []).map(i => i.product_id))
+      const { data: items, error: cartError } = await db.from('cart_items').select('id,qty,product_id,variant_id').eq('user_id',user.id)
+      const productIds = [...new Set((items || []).map(i => i.product_id))]
+      const [{ data: cartProducts },{ data: cartVariants }] = await Promise.all([
+        productIds.length ? db.from('products').select('id,title,shop_id,price_mwk').in('id',productIds) : Promise.resolve({data:[]}),
+        productIds.length ? db.from('product_variants').select('id,product_id,label,price_mwk').in('product_id',productIds) : Promise.resolve({data:[]})
+      ])
       const shopIds = [...new Set((cartProducts || []).map(p => p.shop_id))]
       content = <><Heading title="Shopping cart"/>{error}{cartError ? <Empty>Could not load cart.</Empty> : !items?.length ? <Empty>Your cart is empty. <Link href="/shop">Browse Shop</Link></Empty> : <>
-        {items.map(i => <div className="card item" key={i.id}><strong>{cartProducts?.find(p => p.id === i.product_id)?.title || 'Product'}</strong><p>Quantity {i.qty}</p>
-          <Action action="removeCart" id={i.id} secondary returnTo="/cart">Remove</Action></div>)}
+        {items.map(i => { const product = cartProducts?.find(p => p.id === i.product_id); const variant = cartVariants?.find(row => row.id === i.variant_id && row.product_id === i.product_id); return <div className="card item" key={i.id}>
+          <strong>{product?.title || 'Product'}</strong>{variant && <p>{variant.label}</p>}<p>{money(variant?.price_mwk ?? product?.price_mwk ?? 0)} · Quantity {i.qty}</p>
+          <Action action="removeCart" id={i.id} secondary returnTo="/cart">Remove</Action></div>})}
         {shopIds.map(shop => <form key={shop} action={perform} className="card form item">
           <h2>Checkout · Shop {shop.slice(0,8)}</h2><input type="hidden" name="action" value="order"/><input type="hidden" name="id" value={shop}/>
           <input type="hidden" name="key" value={randomUUID()}/><input type="hidden" name="returnTo" value="/cart"/>
@@ -149,14 +155,9 @@ export default async function Section({ params, searchParams }: Props) {
       }
       content = <><Heading title={editingShop ? 'Edit shop home page' : {product:'Add product',shop:'Open a shop',vehicle:'List a vehicle',request:'Request a ride/parcel/cargo'}[type]!}/>{error}
         <div className="segments wrap">{['product','shop','vehicle','request'].map(t => <Link className={t === type ? 'selected' : ''} key={t} href={'/create?type='+t}>{t}</Link>)}</div>
-        {type === 'shop' ? <ShopWizard initial={editingShop || {whatsapp:defaultWhatsapp}}/> : <form action={perform} className="card form"><input type="hidden" name="action" value={type}/><input type="hidden" name="returnTo" value={'/create?type='+type}/>
+        {type === 'shop' ? <ShopWizard initial={editingShop || {whatsapp:defaultWhatsapp}}/> : type === 'product' ?
+          <ProductWizard shops={shops || []} defaultShopId={shops?.some(shop => shop.id === q.shop) ? q.shop : shops?.[0]?.id || ''}/> : <form action={perform} className="card form"><input type="hidden" name="action" value={type}/><input type="hidden" name="returnTo" value={'/create?type='+type}/>
           {editingShop && <input type="hidden" name="id" value={editingShop.id}/>}
-          {type === 'product' && <><label>Shop<select name="shop" required defaultValue={shops?.some(s => s.id === q.shop) ? q.shop : ''}><option value="" disabled>Select your shop</option>{shops?.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label>
-            {!shops?.length && <Link href="/create?type=shop">Create a shop first</Link>}
-            <label>Product title<input name="title" required maxLength={180}/></label>
-            <label>Category<select name="category" defaultValue=""><option value="">Uncategorized</option>
-              {categories.map(([label]) => <option key={label} value={label}>{label}</option>)}</select></label>
-            <label>Stock<input name="stock" type="number" min="1" required/></label></>}
           {type === 'vehicle' && <><label>Vehicle type<select name="type">{['kabaza','car','minibus','truck_1t','truck_2t','truck_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
             <label>Plate number<input name="plate" required/></label><label>Capacity<input name="capacity" type="number" min="1" required/></label></>}
           {type === 'request' && <><label>Request type<select name="type">{['kabaza_ride','intercity_lift','parcel','cargo_1t','cargo_2t','cargo_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
