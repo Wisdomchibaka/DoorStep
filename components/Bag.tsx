@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { mergeGuestBag, perform, removeBagItem, setBagQuantity } from '@/app/actions'
 import { money } from './UI'
 
@@ -85,6 +86,12 @@ export function Bag({ initialItems, authenticated, visible = true }: { initialIt
   const router = useRouter()
   useEffect(() => setItems(initialItems),[initialItems])
   useEffect(() => {
+    if (!open) return
+    const closeOnEscape = (event:KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown',closeOnEscape)
+    return () => window.removeEventListener('keydown',closeOnEscape)
+  },[open])
+  useEffect(() => {
     if (!authenticated) {
       const sync = () => setItems(readGuestItems())
       sync(); window.addEventListener('doorstep-bag-change',sync)
@@ -142,7 +149,7 @@ export function Bag({ initialItems, authenticated, visible = true }: { initialIt
     <button className="bag-trigger" onClick={() => setOpen(true)} aria-label={`Open bag, ${count} items`}>
       <span aria-hidden="true">▣</span><span>Bag</span>{count > 0 && <b className="bag-count">{count > 99 ? '99+' : count}</b>}
     </button>
-    {open && <div className="overlay bag-overlay" onClick={() => setOpen(false)}>
+    {open && typeof document !== 'undefined' && createPortal(<div className="overlay bag-overlay" onClick={() => setOpen(false)}>
       <section className="sheet bag-sheet" role="dialog" aria-modal="true" aria-label="Your bag" onClick={event => event.stopPropagation()}>
         <div className="handle"/><div className="row between"><div><h2>Your bag</h2><small>{count} {count === 1 ? 'item' : 'items'}</small></div><button className="secondary" onClick={() => setOpen(false)}>Close</button></div>
         {items.length ? <>
@@ -153,12 +160,12 @@ export function Bag({ initialItems, authenticated, visible = true }: { initialIt
             </div>
           </article>)}</div>
           <div className="row between bag-subtotal"><strong>Subtotal</strong><strong>{money(subtotal)}</strong></div>
-          <p className="muted bag-note">Delivery fee is calculated at checkout.</p>
+          <p className="muted bag-note">Delivery fee is confirmed after the courier receipt is checked.</p>
           <Link className="primary bag-checkout" href={authenticated ? '/cart' : '/auth?next=%2Fcart'} onClick={() => setOpen(false)}>{authenticated ? 'Continue to checkout' : 'Sign in to checkout'}</Link>
         </> : <div className="empty bag-empty">Your bag is empty.<br/><Link className="shop-link" href="/shop" onClick={() => setOpen(false)}>Browse Shop ›</Link></div>}
         {bagMessage && <p role="alert" className="notice">{bagMessage}</p>}
         {undo && <p role="status" className="notice bag-undo">Item removed. <button onClick={restore}>Undo</button></p>}
       </section>
-    </div>}
+    </div>,document.body)}
   </>
 }
