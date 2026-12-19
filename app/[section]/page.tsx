@@ -7,10 +7,8 @@ import { perform } from '@/app/actions'
 import { PhotoInput } from '@/components/PhotoInput'
 import { ProductWizard } from '@/components/ProductWizard'
 import { ShopWizard } from '@/components/ShopWizard'
-import { ResaleWizard } from '@/components/ResaleWizard'
 import { randomUUID } from 'node:crypto'
 import { whatsappDigits } from '@/lib/whatsapp'
-import { quoteLines } from '@/lib/pricing'
 
 type Props = { params: Promise<{ section: string }>, searchParams: Promise<Record<string,string | undefined>> }
 const categories = [['Crafts','crafts'],['Fashion','fashion'],['Fresh Food','food'],['Electronics','electronics']]
@@ -86,21 +84,6 @@ export default async function Section({ params, searchParams }: Props) {
             <div><Badge type={l.vehicle_type}/><h2>{l.origin_rank} → {l.destination}</h2><p className="price">{money(l.price_mwk)}</p>
               <small>★ {l.rating ? Number(l.rating).toFixed(1)+' · '+l.reviews : 'No reviews yet'}</small></div></Link>) : <Empty>No vehicles listed yet.</Empty>}
     </>
-  } else if (section === 'resell') {
-    const { db, user } = await currentUser()
-    if (!user) redirect('/auth?next='+encodeURIComponent('/resell?source='+(q.source || '')))
-    if (!q.source || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q.source)) notFound()
-    const [{ data: source },{ data: shops },{ data: variants },{ data: photo }] = await Promise.all([
-      db.from('product_storefront').select('id,shop_id,title,unit,min_order_qty,price_mwk,min_resale_price_mwk,allow_resale').eq('id',q.source).eq('status','active').maybeSingle(),
-      db.from('shops').select('id,name').eq('owner_id',user.id).eq('shop_type','retail').eq('status','published'),
-      db.from('product_variants').select('id,label,price_mwk,stock').eq('product_id',q.source).order('created_at'),
-      db.from('product_photos').select('url').eq('product_id',q.source).order('sort_order').limit(1).maybeSingle()
-    ])
-    if (!source || !source.allow_resale) notFound()
-    const { data: supplier } = await db.from('shop_storefront').select('shop_type').eq('id',source.shop_id).maybeSingle()
-    if (supplier?.shop_type !== 'wholesale') notFound()
-    content = <><Heading title="Resell a product" sub="Choose your retail price and fulfillment method."/>
-      <ResaleWizard source={source} variants={variants || []} shops={shops || []} photo={photo?.url} error={q.error}/></>
   } else if (section === 'orders' || section === 'me' || section === 'cart' || section === 'create') {
     const { db, user } = await currentUser()
     if (!user) redirect('/auth')
@@ -141,14 +124,9 @@ export default async function Section({ params, searchParams }: Props) {
         productIds.length ? db.from('product_variants').select('id,product_id,label,price_mwk').in('product_id',productIds) : Promise.resolve({data:[]})
       ])
       const shopIds = [...new Set((cartProducts || []).map(p => p.shop_id))]
-      const quotes = await quoteLines(db,(items || []).flatMap(item => {
-        const product = cartProducts?.find(p => p.id === item.product_id)
-        const variant = cartVariants?.find(v => v.id === item.variant_id && v.product_id === item.product_id)
-        return product ? [{id:item.id,productId:product.id,shopId:product.shop_id,basePrice:variant?.price_mwk ?? product.price_mwk,quantity:item.qty}] : []
-      }))
       content = <><Heading title="Shopping cart"/>{error}{cartError ? <Empty>Could not load cart.</Empty> : !items?.length ? <Empty>Your cart is empty. <Link href="/shop">Browse Shop</Link></Empty> : <>
         {items.map(i => { const product = cartProducts?.find(p => p.id === i.product_id); const variant = cartVariants?.find(row => row.id === i.variant_id && row.product_id === i.product_id); return <div className="card item" key={i.id}>
-          <strong>{product?.title || 'Product'}</strong>{variant && <p>{variant.label}</p>}<p>{money(quotes.get(i.id) ?? variant?.price_mwk ?? product?.price_mwk ?? 0)} per unit · Quantity {i.qty}</p>
+          <strong>{product?.title || 'Product'}</strong>{variant && <p>{variant.label}</p>}<p>{money(variant?.price_mwk ?? product?.price_mwk ?? 0)} · Quantity {i.qty}</p>
           <Action action="removeCart" id={i.id} secondary returnTo="/cart">Remove</Action></div>})}
         {shopIds.map(shop => <form key={shop} action={perform} className="card form item">
           <h2>Checkout · Shop {shop.slice(0,8)}</h2><input type="hidden" name="action" value="order"/><input type="hidden" name="id" value={shop}/>
@@ -158,7 +136,7 @@ export default async function Section({ params, searchParams }: Props) {
     } else {
       full = true
       const type = ['product','shop','vehicle','request'].includes(q.type || '') ? q.type! : 'product'
-      const { data: shops } = await db.from('shops').select('id,name,shop_type').eq('owner_id',user.id)
+      const { data: shops } = await db.from('shops').select('id,name').eq('owner_id',user.id)
       let editingShop: import('@/components/ShopWizard').ShopDraft | null = null
       let shopCategories = ''
       let defaultWhatsapp = ''

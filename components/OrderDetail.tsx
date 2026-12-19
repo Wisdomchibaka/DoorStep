@@ -20,11 +20,6 @@ export async function OrderDetail({ id, error }: { id: string, error?: string })
   const { data: events } = shipment ? await db.from('shipment_events').select('id,action,created_at').eq('shipment_id',shipment.id).order('created_at') : { data: [] }
   const signed = shipment ? await db.storage.from('receipts').createSignedUrl(shipment.receipt_path,60) : null
   const seller = shop?.owner_id === user.id || !!staff
-  const { data: linked } = order.order_kind === 'customer' && seller
-    ? await db.from('orders').select('id,supplier_acceptance').eq('parent_order_id',id).eq('order_kind','supplier')
-    : { data: [] }
-  const { data: parent } = order.order_kind === 'supplier' && order.parent_order_id && order.buyer_id === user.id
-    ? await db.from('orders').select('id').eq('id',order.parent_order_id).maybeSingle() : { data: null }
   const back = '/orders/'+id
   function Hidden({ action, target = id }: { action: string, target?: string }) {
     return <><input type="hidden" name="action" value={action}/><input type="hidden" name="id" value={target}/>
@@ -34,22 +29,13 @@ export async function OrderDetail({ id, error }: { id: string, error?: string })
     return <form action={perform}><Hidden action="advance"/><input type="hidden" name="stage" value={stage}/><button className="primary">{label}</button></form>
   }
   return <Frame><div className="crumb"><Link href="/orders">Orders</Link> › Order #{id.slice(0,8)}</div>
-    <Heading title={(order.order_kind === 'supplier' ? 'Wholesale order #' : 'Order #')+id.slice(0,8)} sub={shop?.name}/>{error && <p role="alert" className="notice">{error}</p>}
+    <Heading title={'Order #'+id.slice(0,8)} sub={shop?.name}/>{error && <p role="alert" className="notice">{error}</p>}
     <div className="card"><h2>Order timeline</h2><div className="timeline">
       {['ordered','packed','with_courier','arrived','received'].map(s => <span key={s} className={order.status === s ? 'current' : ''}>{s.replaceAll('_',' ')}</span>)}
     </div><p>Status: {order.status}</p></div>
     <section><h2>Items</h2><div className="card">{items?.map(i => <p key={i.id}>{i.product_title} × {i.qty} · {money(i.unit_price_mwk)}</p>)}
       <p>Delivery fee · {money(order.delivery_fee_mwk)}</p><b>Total · {money(order.total_mwk)}</b></div></section>
-    {order.supplier_acceptance === 'pending' && <p className="notice">Awaiting supplier acceptance before this customer order can be packed.</p>}
-    {order.supplier_acceptance === 'accepted' && order.order_kind !== 'supplier' && <p className="notice">The supplier has accepted the wholesale order.</p>}
-    {!!linked?.length && <section className="card"><h2>Linked wholesale orders</h2>{linked.map(child =>
-      <p key={child.id}><Link href={'/orders/'+child.id}>Wholesale order #{child.id.slice(0,8)} · {child.supplier_acceptance}</Link></p>)}</section>}
-    {parent && <p><Link href={'/orders/'+parent.id}>Customer order #{parent.id.slice(0,8)} ›</Link></p>}
-    {seller && order.order_kind === 'supplier' && order.supplier_acceptance === 'pending' &&
-      <form action={perform} className="card form"><Hidden action="supplierDecision"/><h2>Respond to wholesale request</h2>
-        <div className="row wrap"><button className="primary" name="decision" value="accept">Accept order</button>
-          <button className="secondary" name="decision" value="reject">Reject order</button></div></form>}
-    {seller && order.status === 'ordered' && order.supplier_acceptance !== 'pending' && <Stage stage="packed" label="Mark packed"/>}
+    {seller && order.status === 'ordered' && <Stage stage="packed" label="Mark packed"/>}
     {seller && order.status === 'packed' && shipment?.status !== 'approved' && <section><h2>Courier receipt</h2>
       <form action={perform} className="card form"><Hidden action="shipment"/>
         <label>Courier name<input name="courier" required/></label><label>Tracking number<input name="tracking" required/></label>
