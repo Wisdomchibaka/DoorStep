@@ -4,11 +4,12 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/browser'
 
-export function AuthForm({ initialError = '' }: { initialError?: string }) {
+export function AuthForm({ initialError = '', phoneEnabled = false }: { initialError?: string, phoneEnabled?: boolean }) {
   const router = useRouter()
   const [mode, setMode] = useState<'login'|'signup'|'phone'|'code'>('login')
   const [phone, setPhone] = useState('')
   const [message, setMessage] = useState(initialError)
+  const [pendingEmail, setPendingEmail] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -24,7 +25,7 @@ export function AuthForm({ initialError = '' }: { initialError?: string }) {
       } else if (mode === 'signup') {
         const { data: result, error } = await client.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin+'/auth/callback' } })
         if (error) throw error
-        if (!result.session) { setMessage('Check your email to confirm your account.'); return }
+        if (!result.session) { setPendingEmail(email); setMessage('Check your email to confirm your account.'); return }
       } else if (mode === 'phone') {
         const number = String(data.get('phone') || '').trim()
         const { error } = await client.auth.signInWithOtp({ phone: number })
@@ -38,7 +39,19 @@ export function AuthForm({ initialError = '' }: { initialError?: string }) {
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Sign-in could not be completed.') }
     finally { setBusy(false) }
   }
-  function change(next: typeof mode) { setMode(next); setMessage('') }
+  async function resend() {
+    setBusy(true)
+    try {
+      const { error } = await createClient().auth.resend({
+        type: 'signup', email: pendingEmail,
+        options: { emailRedirectTo: window.location.origin+'/auth/callback' }
+      })
+      if (error) throw error
+      setMessage('If confirmation is still required, a new email has been requested.')
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not resend confirmation.') }
+    finally { setBusy(false) }
+  }
+  function change(next: typeof mode) { setMode(next); setMessage(''); setPendingEmail('') }
   return <div className="auth-wrap">
     <Link className="brand" href="/shop">doorstep<span>·</span></Link>
     <h1>{mode === 'signup' ? 'Create an account' : mode === 'code' ? 'Verify your code' : 'Sign in'}</h1>
@@ -54,8 +67,9 @@ export function AuthForm({ initialError = '' }: { initialError?: string }) {
       {message && <p role="status" className="notice">{message}</p>}
     </form>
     <div className="auth-links">
+      {pendingEmail && <button disabled={busy} onClick={resend}>Resend confirmation</button>}
       <button onClick={() => change(mode === 'login' ? 'signup' : 'login')}>{mode === 'login' ? 'Create an account' : 'Back to email sign in'}</button>
-      {mode !== 'phone' && mode !== 'code' && <button onClick={() => change('phone')}>Use phone number</button>}
+      {phoneEnabled && mode !== 'phone' && mode !== 'code' && <button onClick={() => change('phone')}>Use phone number</button>}
       <Link href="/shop">Browse as a guest</Link>
     </div>
   </div>
