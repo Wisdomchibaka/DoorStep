@@ -53,7 +53,7 @@ export default async function Detail({ params, searchParams }: {
   if (section === 'orders') return <OrderDetail id={id} error={error}/>
   if (section === 'jobs') return <JobDetail id={id} error={error}/>
   if (section === 'products') {
-    const { data: p } = await db.from('products').select('*').eq('id',id).eq('status','active').maybeSingle()
+    const { data: p } = await db.from('products').select('id,shop_id,title,description,price_mwk,stock').eq('id',id).eq('status','active').maybeSingle()
     if (!p) notFound()
     const [{ data: photos },{ data: shop },{ data: price },{ data: reviews },{ data: variants }] = await Promise.all([
       db.from('product_photos').select('url').eq('product_id',id).order('sort_order'),
