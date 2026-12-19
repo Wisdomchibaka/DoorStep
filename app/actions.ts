@@ -10,8 +10,8 @@ function number(f: FormData, k: string) {
   if (!Number.isSafeInteger(n) || n < 1 || n > 1000000000) throw new Error('Enter a valid '+k+'.')
   return n
 }
-async function uploadPhoto(db: Awaited<ReturnType<typeof createClient>>, form: FormData, userId: string, bucket: string) {
-  const file = form.get('photo')
+async function uploadPhoto(db: Awaited<ReturnType<typeof createClient>>, form: FormData, userId: string, bucket: string, field = 'photo') {
+  const file = form.get(field)
   if (!(file instanceof File) || !file.size) return null
   if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 150000)
     throw new Error('Use a JPEG, PNG or WebP photo under 150 KB.')
@@ -120,12 +120,24 @@ export async function perform(form: FormData) {
       const { error } = await supabase.rpc('review_shipment',{p_shipment:id,p_approve:value(form,'decision') === 'approve',p_amount:amount,p_notes:value(form,'notes')})
       if (error) throw error
       destination = value(form,'order') && uuid(value(form,'order')) ? '/orders/'+value(form,'order') : '/orders'
-    } else if (action === 'shop') {
+    } else if (action === 'shop' || action === 'updateShop') {
       const name = value(form,'name')
+      if (!name || !value(form,'location')) throw new Error('Enter a shop name and location.')
+      if (action === 'updateShop') {
+        if (!id) throw new Error('Missing shop.')
+        const { data: owned, error } = await supabase.from('shops').select('id').eq('id',id).eq('owner_id',user.id).maybeSingle()
+        if (error || !owned) throw new Error('You cannot edit this shop.')
+      }
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+crypto.randomUUID().slice(0,8)
       const logo = await uploadPhoto(supabase,form,user.id,'shop-media')
-      const { error } = await supabase.from('shops').insert({owner_id:user.id,name,slug,location:value(form,'location'),story:value(form,'description'),logo_url:logo})
-      if (error) throw error
+      const cover = await uploadPhoto(supabase,form,user.id,'shop-media','cover')
+      const details = { name, location:value(form,'location'), story:value(form,'description') }
+      const result = action === 'updateShop'
+        ? await supabase.from('shops').update({ ...details, ...(logo ? {logo_url:logo} : {}), ...(cover ? {cover_url:cover} : {}) }).eq('id',id).eq('owner_id',user.id).select('id').single()
+        : await supabase.from('shops').insert({owner_id:user.id,slug,...details,logo_url:logo,cover_url:cover}).select('id').single()
+      const { data: shop, error } = result
+      if (error || !shop) throw error || new Error('Could not publish your shop.')
+      destination = '/shops/'+shop.id
     } else if (action === 'product') {
       const shop = value(form,'shop')
       if (!uuid(shop)) throw new Error('Select a shop.')

@@ -40,11 +40,21 @@ export default async function Detail({ params, searchParams }: {
   } else if (section === 'shops') {
     const { data: shop } = await db.from('shops').select('*').eq('id',id).maybeSingle()
     if (!shop) notFound()
-    const { products } = await catalog({ shopId: id })
+    const { products, error: catalogError } = await catalog({ shopId: id })
+    const owner = user?.id === shop.owner_id
     content = <><div className="crumb"><Link href="/shop">Shop</Link> › {shop.name}</div>
-      <Heading title={shop.name} sub={shop.location}/><p>{shop.story}</p>{error && <p className="notice">{error}</p>}
-      <Action action="follow" id={id} returnTo={'/shops/'+id}>Follow shop</Action>
-      <section><h2>Products</h2><div className="product-grid">{products.filter(p => p.shop_id === id).map(p => <ProductTile key={p.id} product={p}/>)}</div></section></>
+      {shop.cover_url && <div className="hero-photo"><Photo src={shop.cover_url} label={shop.name+' cover'}/></div>}
+      <div className="shop-profile-heading">
+        {shop.logo_url && <div className="shop-profile-logo"><Photo src={shop.logo_url} label={shop.name+' logo'}/></div>}
+        <Heading title={shop.name} sub={shop.location}/>
+      </div>
+      {shop.story && <p className="shop-description">{shop.story}</p>}{error && <p className="notice">{error}</p>}
+      {owner ? <div className="row wrap"><Link className="primary" href={'/create?type=product&shop='+id}>Add a product</Link>
+        <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop home page</Link></div> :
+        <Action action="follow" id={id} returnTo={'/shops/'+id}>Follow shop</Action>}
+      <section><h2>Products</h2>{catalogError ? <div className="card empty">Could not load products.</div> :
+        products.length ? <div className="product-grid">{products.map(p => <ProductTile key={p.id} product={p}/>)}</div> :
+          <div className="card empty">No products published yet.{owner && <> <Link className="shop-link" href={'/create?type=product&shop='+id}>Add your first product ›</Link></>}</div>}</section></>
   } else if (section === 'vehicles') {
     const { data: l } = await db.from('active_listings').select('*').eq('id',id).maybeSingle()
     if (!l) notFound()

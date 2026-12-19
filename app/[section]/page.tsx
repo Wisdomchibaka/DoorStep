@@ -4,6 +4,7 @@ import { Frame } from '@/components/Frame'
 import { Action, Badge, Empty, Heading, money, Photo, ProductTile } from '@/components/UI'
 import { catalog, currentUser, likeText, listings } from '@/lib/data'
 import { perform } from '@/app/actions'
+import { PhotoInput } from '@/components/PhotoInput'
 import { randomUUID } from 'node:crypto'
 
 type Props = { params: Promise<{ section: string }>, searchParams: Promise<Record<string,string | undefined>> }
@@ -17,9 +18,9 @@ export default async function Section({ params, searchParams }: Props) {
     const term = (q.q || '').trim()
     const { products: filtered, error } = await catalog({ query: section === 'search' ? term : undefined, category: q.category })
     const db = (await currentUser()).db
-    let shopQuery = db.from('shops').select('id,name,location,logo_url').limit(30)
+    let shopQuery = db.from('shops').select('id,name,location,logo_url,story,cover_url').order('created_at',{ascending:false}).limit(100)
     if (term) shopQuery = shopQuery.ilike('name','%'+likeText(term)+'%')
-    const { data: shops } = await shopQuery
+    const { data: shops, error: shopsError } = await shopQuery
     const matchingShops = q.category ? [] : shops || []
     content = <>
       {section === 'shop' ? <>
@@ -30,8 +31,13 @@ export default async function Section({ params, searchParams }: Props) {
         <Heading title={q.category || 'Search'}/>
         <form className="search-form" action="/search"><input name="q" defaultValue={q.q} placeholder="Search products or shops"/><button className="primary">Search</button></form>
       </>}
-      {matchingShops.length > 0 && <section><h2>{section === 'shop' ? 'Shops' : 'Matching shops'}</h2><div className="rail">{matchingShops.map(s =>
-        <Link className="shop-pill" key={s.id} href={'/shops/'+s.id}><span className="avatar">{s.name.slice(0,2).toUpperCase()}</span><span><strong>{s.name}</strong><small>{s.location}</small></span></Link>)}</div></section>}
+      {!q.category && <section><h2>{section === 'shop' ? 'Shops' : 'Matching shops'}</h2>
+        {shopsError ? <Empty>Could not load shops. Please try again.</Empty> : matchingShops.length ? <div className="shop-grid">{matchingShops.map(s =>
+          <Link className="card shop-card" key={s.id} href={'/shops/'+s.id}>
+            <span className="shop-card-title"><span className="avatar">{s.name.trim().slice(0,2).toUpperCase()}</span><span><strong>{s.name}</strong><small>{s.location}</small></span></span>
+            {s.story && <span className="shop-story">{s.story}</span>}<span className="shop-link">Visit shop ›</span>
+          </Link>)}</div> : <Empty>{term ? 'No matching shops.' : 'No shops published yet.'}</Empty>}
+      </section>}
       <section><h2>{section === 'shop' ? 'New arrivals' : 'Products'}</h2>
         {error ? <Empty>Could not load products. Please try again.</Empty> : filtered.length ? <div className="product-grid">{filtered.map(p => <ProductTile key={p.id} product={p}/>)}</div> :
           <Empty>{term ? 'No matching products.' : 'No products listed yet. Use + to add a product.'}</Empty>}
@@ -69,6 +75,7 @@ export default async function Section({ params, searchParams }: Props) {
     const error = q.error && <p role="alert" className="notice">{q.error}</p>
     if (section === 'me') {
       const { data: profile } = await db.from('profiles').select('*').eq('id',user.id).maybeSingle()
+      const { data: myShops, error: myShopsError } = await db.from('shops').select('id,name,location').eq('owner_id',user.id).order('created_at',{ascending:false})
       content = <><Heading title="Me"/>{error}
         <div className="card"><div className="row"><span className="avatar large">{(profile?.full_name || 'DM').slice(0,2).toUpperCase()}</span><div><h2>{profile?.full_name || 'Doorstep member'}</h2><small>{user.email || user.phone}</small></div></div></div>
         <section><h2>Profile</h2><form action={perform} className="card form"><input type="hidden" name="action" value="profile"/><input type="hidden" name="returnTo" value="/me"/>
@@ -76,6 +83,10 @@ export default async function Section({ params, searchParams }: Props) {
           <label>Home area<input name="location" defaultValue={profile?.home_area || ''}/></label><button className="primary">Save profile</button></form></section>
         <section><h2>Account</h2><Link className="sheet-link" href="/cart">Shopping cart ›</Link>
           <form action={perform}><input type="hidden" name="action" value="signout"/><button className="secondary">Sign out</button></form></section>
+        <section><div className="row between"><h2>Your shops</h2><Link className="secondary" href="/create?type=shop">Open a shop</Link></div>
+          {myShopsError ? <Empty>Could not load your shops.</Empty> : myShops?.length ? myShops.map(s =>
+            <Link className="sheet-link" key={s.id} href={'/shops/'+s.id}>{s.name} · {s.location} ›</Link>) : <Empty>You have no published shops yet.</Empty>}
+        </section>
       </>
     } else if (section === 'orders') {
       const [{data: orders,error: oe},{data: jobs,error: je}] = await Promise.all([
@@ -106,11 +117,19 @@ export default async function Section({ params, searchParams }: Props) {
       full = true
       const type = ['product','shop','vehicle','request'].includes(q.type || '') ? q.type! : 'product'
       const { data: shops } = await db.from('shops').select('id,name').eq('owner_id',user.id)
-      content = <><Heading title={{product:'Add product',shop:'Open a shop',vehicle:'List a vehicle',request:'Request a ride/parcel/cargo'}[type]!}/>{error}
+      let editingShop: { id: string, name: string, location: string, story: string } | null = null
+      if (type === 'shop' && q.shop) {
+        if (!/^[0-9a-f-]{36}$/i.test(q.shop)) notFound()
+        const { data } = await db.from('shops').select('id,name,location,story').eq('id',q.shop).eq('owner_id',user.id).maybeSingle()
+        if (!data) notFound()
+        editingShop = data
+      }
+      content = <><Heading title={editingShop ? 'Edit shop home page' : {product:'Add product',shop:'Open a shop',vehicle:'List a vehicle',request:'Request a ride/parcel/cargo'}[type]!}/>{error}
         <div className="segments wrap">{['product','shop','vehicle','request'].map(t => <Link className={t === type ? 'selected' : ''} key={t} href={'/create?type='+t}>{t}</Link>)}</div>
-        <form action={perform} className="card form"><input type="hidden" name="action" value={type}/><input type="hidden" name="returnTo" value={'/create?type='+type}/>
-          {type === 'shop' && <><label>Shop name<input name="name" required maxLength={120}/></label><label>Location<input name="location" required/></label></>}
-          {type === 'product' && <><label>Shop<select name="shop" required defaultValue=""><option value="" disabled>Select your shop</option>{shops?.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label>
+        <form action={perform} className="card form"><input type="hidden" name="action" value={editingShop ? 'updateShop' : type}/><input type="hidden" name="returnTo" value={'/create?type='+type+(editingShop ? '&shop='+editingShop.id : '')}/>
+          {editingShop && <input type="hidden" name="id" value={editingShop.id}/>}
+          {type === 'shop' && <><label>Shop name<input name="name" defaultValue={editingShop?.name || ''} required maxLength={120}/></label><label>Location<input name="location" defaultValue={editingShop?.location || ''} required/></label></>}
+          {type === 'product' && <><label>Shop<select name="shop" required defaultValue={shops?.some(s => s.id === q.shop) ? q.shop : ''}><option value="" disabled>Select your shop</option>{shops?.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label>
             {!shops?.length && <Link href="/create?type=shop">Create a shop first</Link>}
             <label>Product title<input name="title" required maxLength={180}/></label>
             <label>Category<select name="category" defaultValue=""><option value="">Uncategorized</option>
@@ -122,9 +141,10 @@ export default async function Section({ params, searchParams }: Props) {
             <label>Needed at<input type="datetime-local" name="needed" required/></label></>}
           {(type === 'vehicle' || type === 'request') && <><label>Origin<input name="origin" required/></label><label>Destination<input name="destination" required/></label></>}
           {type !== 'shop' && <label>Price (MWK)<input name="price" type="number" min="1" required/></label>}
-          {type !== 'vehicle' && <label>Description<textarea name="description"/></label>}
-          {type !== 'request' && <label>Photo (optional, max 150 KB)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"/></label>}
-          <button className="primary">Publish</button>
+          {type !== 'vehicle' && <label>{type === 'shop' ? 'About your shop' : 'Description'}<textarea name="description" defaultValue={editingShop?.story || ''}/></label>}
+          {type !== 'request' && <PhotoInput label={type === 'shop' ? 'Shop logo (optional)' : 'Photo (optional)'}/>}
+          {type === 'shop' && <PhotoInput name="cover" label="Shop cover photo (optional)"/>}
+          <button className="primary">{editingShop ? 'Save changes' : 'Publish'}</button>
         </form></>
     }
   } else notFound()

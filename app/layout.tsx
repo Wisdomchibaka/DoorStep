@@ -3,7 +3,14 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: 'Doorstep',
-  description: 'Shop, send and ride across Malawi.',
+  applicationName: 'Doorstep',
+  description: 'Doorstep connects buyers, shops, drivers and delivery providers. A Doorstep Technologies marketplace.',
+  openGraph: {
+    title: 'Doorstep',
+    description: 'Shop, send and ride with Doorstep Technologies.',
+    siteName: 'Doorstep',
+    type: 'website',
+  },
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

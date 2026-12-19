@@ -6,11 +6,12 @@ export async function Frame({ children, full = false }: { children: React.ReactN
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   return <div className={'shell '+(full ? 'full' : '')}>
-    <header className="top"><Link className="brand" href="/shop">doorstep<span>·</span></Link>
+    <header className="top"><Link className="brand" href="/shop">Doorstep<span>·</span></Link>
       <div className="row"><Link className="round" href="/search" aria-label="Search">⌕</Link>
       {!user && <Link className="small-link" href="/auth">Sign in</Link>}</div>
     </header>
     <main className="content">{children}</main>
+    <footer className="company-footer">Doorstep Technologies</footer>
     {!full && <Navigation/>}
   </div>
 }
