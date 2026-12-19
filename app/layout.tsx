@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
+import ServiceWorkerRegistration from '@/components/ServiceWorkerRegistration'
 import './globals.css'
 
 export const metadata: Metadata = {
   title: 'Doorstep',
   applicationName: 'Doorstep',
+  appleWebApp: { capable: true, title: 'Doorstep', statusBarStyle: 'default' },
   description: 'Doorstep connects buyers, shops, drivers and delivery providers. A Doorstep Technologies marketplace.',
   openGraph: {
     title: 'Doorstep',
@@ -14,5 +16,5 @@ export const metadata: Metadata = {
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>
+  return <html lang="en"><body>{children}<ServiceWorkerRegistration /></body></html>
 }
