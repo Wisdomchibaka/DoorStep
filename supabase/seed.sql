@@ -18,9 +18,9 @@ update public.profiles set is_verified=true,home_area='Rumphi'
 where id in ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002',
  '10000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000004',
  '10000000-0000-4000-8000-000000000005');
-insert into public.shops(id,owner_id,name,slug,story,location) values
- ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Chilungamo Crafts','chilungamo-crafts','Handwoven crafts from Rumphi.','Rumphi'),
- ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','Lake Textiles','lake-textiles','Chitenje fabrics and clothing.','Mzuzu')
+insert into public.shops(id,owner_id,name,slug,story,location,status) values
+ ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Chilungamo Crafts','chilungamo-crafts','Handwoven crafts from Rumphi.','Rumphi','published'),
+ ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','Lake Textiles','lake-textiles','Chitenje fabrics and clothing.','Mzuzu','published')
 on conflict(id) do nothing;
 insert into public.shop_staff(shop_id,user_id)
 values('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000005') on conflict do nothing;

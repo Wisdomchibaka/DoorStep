@@ -64,6 +64,13 @@ h1,h2,h3,p{margin:0 0 .55rem}h1{font-size:clamp(1.8rem,4vw,2.5rem);letter-spacin
 .shop-link{color:#047857;font-weight:700}
 .shop-profile-logo{width:64px;height:64px;border-radius:14px;overflow:hidden;flex-shrink:0}
 .shop-profile-logo .photo,.shop-profile-logo .placeholder{width:100%;height:100%;object-fit:cover}
+.shop-card-meta{color:#047857;font-weight:700}.shop-tagline{font-size:1.05rem;font-weight:650}.shop-contact-actions{margin:16px 0}
+.shop-category-chips{display:flex;gap:8px;overflow-x:auto;padding:8px 0;margin:12px 0}.shop-category-chips a{white-space:nowrap;border:1px solid var(--border);border-radius:999px;padding:7px 13px;color:var(--muted)}
+.shop-category-chips a.selected{background:#d1fae5;color:#065f46;border-color:#a7f3d0}.shop-search{margin:14px 0 20px}.seller-dashboard{border:1px solid var(--border);border-radius:16px;padding:16px;margin:20px 0;background:#fff}
+.seller-dashboard>div{scroll-margin-top:88px;margin:18px 0}.seller-dashboard .form{margin:12px 0}.seller-dashboard .row form{display:inline-flex}.shop-wizard>section{min-height:280px}.shop-wizard h2{margin-top:0}
+.wizard-progress{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}.wizard-progress button{min-width:95px;display:grid;justify-items:center;gap:5px;border:1px solid var(--border);background:#fff;border-radius:10px;padding:9px 7px;color:var(--muted);font-size:.78rem}
+.wizard-progress button span{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#f1f5f9;font-weight:700}.wizard-progress button.selected{border-color:#a7f3d0;background:#ecfdf5;color:#065f46}
+.wizard-progress button.selected span{background:#059669;color:white}.shop-wizard .check-row{display:flex;align-items:center;gap:8px}.shop-wizard .check-row input{width:auto}
 .auth-page{min-height:100vh;padding:40px 16px;display:flex;justify-content:center;align-items:flex-start}
 .auth-wrap{width:100%;max-width:440px;margin:0 auto}
 .auth-heading{margin:0 0 22px}.auth-wrap .auth-brand{display:inline-flex;align-items:center;gap:9px;margin:0 0 22px;letter-spacing:-.06em}
