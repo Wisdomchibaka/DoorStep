@@ -42,7 +42,7 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
 }
 
 export default async function Detail({ params, searchParams }: {
-  params: Promise<{ section: string, id: string }>, searchParams: Promise<{ error?: string, q?: string, category?: string }>
+  params: Promise<{ section: string, id: string }>, searchParams: Promise<{ error?: string, q?: string, category?: string, added?: string }>
 }) {
   const { section, id } = await params
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound()
@@ -58,19 +58,23 @@ export default async function Detail({ params, searchParams }: {
     const [{ data: photos },{ data: shop },{ data: price },{ data: reviews },{ data: variants }] = await Promise.all([
       db.from('product_photos').select('url').eq('product_id',id).order('sort_order'),
       db.from('shop_storefront').select('name,whatsapp').eq('id',p.shop_id).maybeSingle(),
-      db.from('product_catalog_prices').select('price_mwk').eq('product_id',id).is('variant_id',null).maybeSingle(),
+      db.from('product_catalog_prices').select('variant_id,price_mwk').eq('product_id',id),
       db.from('product_reviews').select('rating,comment').eq('product_id',id).eq('is_hidden',false),
       db.from('product_variants').select('id,label,price_mwk,stock').eq('product_id',id).order('created_at')
     ])
-    const startingPrice = variants?.length ? Math.min(...variants.map(variant => Number(variant.price_mwk))) : Number(price?.price_mwk ?? p.price_mwk)
+    const pricedVariants = (variants || []).map(variant => ({...variant,price_mwk:Number(price?.find(row => row.variant_id === variant.id)?.price_mwk ?? variant.price_mwk)}))
+    const startingPrice = pricedVariants.length ? Math.min(...pricedVariants.map(variant => variant.price_mwk)) : Number(price?.find(row => !row.variant_id)?.price_mwk ?? p.price_mwk)
+    const sellerWhatsApp = whatsappDigits(shop?.whatsapp)
     content = <>
       <div className="crumb"><Link href="/shop">Shop</Link> › {p.title}</div>
       <ProductGallery photos={photos || []} title={p.title}/>
-      <Heading title={p.title}/>{error && <p className="notice">{error}</p>}
-      <p className="price">{variants?.length ? 'From '+money(startingPrice) : money(price?.price_mwk ?? p.price_mwk)}</p>
+      <Heading title={p.title}/>{error && <p className="notice">{error}</p>}{query.added === '1' && <p role="status" className="notice">Added to your bag.</p>}
+      <p className="price">{pricedVariants.length ? 'From '+money(startingPrice) : money(startingPrice)}</p>
       <Link className="small-link" href={'/shops/'+p.shop_id}>{shop?.name || 'View shop'} ›</Link>
       <p>{p.description}</p>
-      <div className="row wrap"><AddToBag product={{product_id:id,title:p.title,price_mwk:startingPrice,photo:photos?.[0]?.url || null}} variants={variants?.map(variant => ({...variant,price_mwk:Number(variant.price_mwk)})) || []} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
+      <AddToBag product={{product_id:id,title:p.title,price_mwk:startingPrice,photo:photos?.[0]?.url || null}} stock={Number(p.stock)} variants={pricedVariants} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
+      <div className="row wrap">{sellerWhatsApp ? <a className="secondary" href={'https://wa.me/'+sellerWhatsApp+'?text='+encodeURIComponent('Hi, I have a question about '+p.title+' on Doorstep.')} target="_blank" rel="noreferrer">Ask the seller</a> :
+        <Link className="secondary" href={'/shops/'+p.shop_id}>View seller contact</Link>}
         <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action>
         <Share title={p.title+' · '+(shop?.name || 'Doorstep')} description={'See '+p.title+' from '+(shop?.name || 'this shop')+' on Doorstep.'} url={'/products/'+id}/></div>
       <section><h2>Reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet.</Empty>}</section>

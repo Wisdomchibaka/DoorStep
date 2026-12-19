@@ -73,7 +73,7 @@ export async function perform(form: FormData) {
         : await supabase.from('cart_items').insert({user_id:user.id,product_id:id,variant_id:variantId || null,qty})
       if (result.error) throw result.error
       const returnTo = value(form,'returnTo')
-      destination = /^\/products\/[0-9a-f-]{36}$/i.test(returnTo) ? returnTo : '/cart'
+      destination = /^\/products\/[0-9a-f-]{36}$/i.test(returnTo) ? returnTo+'?added=1' : '/cart'
     } else if (action === 'removeCart') {
       const { error } = await supabase.from('cart_items').delete().eq('id',id).eq('user_id',user.id)
       if (error) throw error
@@ -311,8 +311,8 @@ export async function mergeGuestBag(entries: Array<{ productId: string, variantI
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user || !Array.isArray(entries)) return false
-  const valid = entries.slice(0,50).filter(entry => entry && uuid(entry.productId) && (!entry.variantId || uuid(entry.variantId)) && Number.isSafeInteger(entry.quantity) && entry.quantity > 0)
-  if (!valid.length) return false
+  const valid = entries.slice(0,50).filter(entry => entry && uuid(entry.productId) && (!entry.variantId || uuid(entry.variantId)) && Number.isSafeInteger(entry.quantity) && entry.quantity > 0 && entry.quantity <= 999)
+  if (!valid.length || valid.length !== entries.length) return false
   const ids = valid.map(entry => entry.productId)
   const [{ data: products, error: productsError },{ data: variants, error: variantsError }] = await Promise.all([
     supabase.from('products').select('id,stock').in('id',ids).eq('status','active'),
@@ -322,20 +322,25 @@ export async function mergeGuestBag(entries: Array<{ productId: string, variantI
   const productMap = new Map(products.map(product => [product.id,product]))
   for (const entry of valid) {
     const product = productMap.get(entry.productId)
-    if (!product) continue
+    if (!product) return false
     const productVariants = variants.filter(variant => variant.product_id === entry.productId)
     const variantId = entry.variantId || null
     if (variantId) {
       const variant = productVariants.find(row => row.id === variantId)
-      if (!variant || variant.stock < entry.quantity) continue
-    } else if (productVariants.length || product.stock < entry.quantity) continue
+      if (!variant || variant.stock < entry.quantity) return false
+    } else if (productVariants.length || product.stock < entry.quantity) return false
+  }
+  for (const entry of valid) {
+    const variantId = entry.variantId || null
     let existingQuery = supabase.from('cart_items').select('id,qty').eq('user_id',user.id).eq('product_id',entry.productId)
     existingQuery = variantId ? existingQuery.eq('variant_id',variantId) : existingQuery.is('variant_id',null)
     const { data: existing, error: readError } = await existingQuery.maybeSingle()
     if (readError) return false
-    const qty = Math.min(999,entry.quantity)
+    const qty = entry.quantity
+    const stock = variantId ? variants.find(variant => variant.id === variantId && variant.product_id === entry.productId)?.stock : productMap.get(entry.productId)?.stock
+    if (stock === undefined || (existing?.qty || 0)+qty > Math.min(999,stock)) return false
     const result = existing
-      ? await supabase.from('cart_items').update({qty:Math.min(999,existing.qty+qty)}).eq('id',existing.id)
+      ? await supabase.from('cart_items').update({qty:existing.qty+qty}).eq('id',existing.id)
       : await supabase.from('cart_items').insert({user_id:user.id,product_id:entry.productId,variant_id:variantId,qty})
     if (result.error) return false
   }
@@ -346,19 +351,28 @@ export async function mergeGuestBag(entries: Array<{ productId: string, variantI
 export async function setBagQuantity(productId: string, quantity: number, variantId: string | null = null) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user || !uuid(productId) || (variantId && !uuid(variantId)) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999) return
+  if (!user || !uuid(productId) || (variantId && !uuid(variantId)) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999) return false
+  const [{data:product,error:productError},{data:variants,error:variantError}] = await Promise.all([
+    supabase.from('products').select('stock').eq('id',productId).eq('status','active').maybeSingle(),
+    supabase.from('product_variants').select('id,stock').eq('product_id',productId)
+  ])
+  if (productError || variantError || !product) return false
+  const stock = variantId ? variants?.find(variant => variant.id === variantId)?.stock : variants?.length ? 0 : product.stock
+  if (stock === undefined || quantity > stock) return false
   let query = supabase.from('cart_items').update({qty:quantity}).eq('user_id',user.id).eq('product_id',productId)
   query = variantId ? query.eq('variant_id',variantId) : query.is('variant_id',null)
   const { error } = await query
   if (!error) revalidatePath('/', 'layout')
+  return !error
 }
 
 export async function removeBagItem(productId: string, variantId: string | null = null) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user || !uuid(productId) || (variantId && !uuid(variantId))) return
+  if (!user || !uuid(productId) || (variantId && !uuid(variantId))) return false
   let query = supabase.from('cart_items').delete().eq('user_id',user.id).eq('product_id',productId)
   query = variantId ? query.eq('variant_id',variantId) : query.is('variant_id',null)
   const { error } = await query
   if (!error) revalidatePath('/', 'layout')
+  return !error
 }

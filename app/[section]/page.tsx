@@ -7,7 +7,7 @@ import { perform } from '@/app/actions'
 import { PhotoInput } from '@/components/PhotoInput'
 import { ProductWizard } from '@/components/ProductWizard'
 import { ShopWizard } from '@/components/ShopWizard'
-import { randomUUID } from 'node:crypto'
+import { getCheckoutCart } from '@/lib/checkout'
 import { whatsappDigits } from '@/lib/whatsapp'
 
 type Props = { params: Promise<{ section: string }>, searchParams: Promise<Record<string,string | undefined>> }
@@ -117,22 +117,20 @@ export default async function Section({ params, searchParams }: Props) {
       </>}</>
     } else if (section === 'cart') {
       full = true
-      const { data: items, error: cartError } = await db.from('cart_items').select('id,qty,product_id,variant_id').eq('user_id',user.id)
-      const productIds = [...new Set((items || []).map(i => i.product_id))]
-      const [{ data: cartProducts },{ data: cartVariants }] = await Promise.all([
-        productIds.length ? db.from('products').select('id,title,shop_id,price_mwk').in('id',productIds) : Promise.resolve({data:[]}),
-        productIds.length ? db.from('product_variants').select('id,product_id,label,price_mwk').in('product_id',productIds) : Promise.resolve({data:[]})
-      ])
-      const shopIds = [...new Set((cartProducts || []).map(p => p.shop_id))]
-      content = <><Heading title="Shopping cart"/>{error}{cartError ? <Empty>Could not load cart.</Empty> : !items?.length ? <Empty>Your cart is empty. <Link href="/shop">Browse Shop</Link></Empty> : <>
-        {items.map(i => { const product = cartProducts?.find(p => p.id === i.product_id); const variant = cartVariants?.find(row => row.id === i.variant_id && row.product_id === i.product_id); return <div className="card item" key={i.id}>
-          <strong>{product?.title || 'Product'}</strong>{variant && <p>{variant.label}</p>}<p>{money(variant?.price_mwk ?? product?.price_mwk ?? 0)} · Quantity {i.qty}</p>
-          <Action action="removeCart" id={i.id} secondary returnTo="/cart">Remove</Action></div>})}
-        {shopIds.map(shop => <form key={shop} action={perform} className="card form item">
-          <h2>Checkout · Shop {shop.slice(0,8)}</h2><input type="hidden" name="action" value="order"/><input type="hidden" name="id" value={shop}/>
-          <input type="hidden" name="key" value={randomUUID()}/><input type="hidden" name="returnTo" value="/cart"/>
-          <label>Delivery address<input name="address" required/></label><p>Payment on delivery</p><button className="primary">Confirm order</button>
-        </form>)}</>}</>
+      const cart = await getCheckoutCart(db,user.id)
+      content = <><Heading title="Your bag" sub="Orders are checked out separately for each shop."/>{error}
+        {cart.error ? <Empty>Could not load your bag. Please try again.</Empty> : !cart.groups.length ?
+          <Empty>Your bag is empty. <Link className="small-link" href="/shop">Browse Shop</Link></Empty> :
+          cart.groups.map(group => <section className="card form item" key={group.shopId || 'unavailable'}>
+            <h2>{group.shopName}</h2>{group.lines.map(line => <div className="checkout-line" key={line.id}>
+              <div><strong>{line.title}</strong>{line.variantLabel && <p>{line.variantLabel}</p>}
+                <p>{line.available ? money(line.unitPrice)+' · Quantity '+line.quantity : 'Unavailable or insufficient stock'}</p></div>
+              <Action action="removeCart" id={line.id} secondary returnTo="/cart">Remove</Action></div>)}
+            <div className="row between"><strong>Product subtotal</strong><strong>{money(group.subtotal)}</strong></div>
+            {group.canCheckout ? <Link className="primary" href={'/checkout?shop='+group.shopId}>Continue to checkout</Link> :
+              <p className="notice">Remove unavailable items before checking out.</p>}
+          </section>)}
+      </>
     } else {
       full = true
       const type = ['product','shop','vehicle','request'].includes(q.type || '') ? q.type! : 'product'

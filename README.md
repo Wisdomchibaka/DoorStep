@@ -39,9 +39,12 @@ Import this GitHub repository into Vercel. Set the two public environment variab
 
 ## Verification
 
+The storefront supports photo swiping, stock-aware product options, a bag with quantity controls and undo, and checkout in Delivery, Payment and Review steps. Orders are grouped by shop. Delivery fees are shown as pending until the courier receipt is approved. Checkout uses the existing order process to calculate prices and reserve stock.
+
 ```sh
 npm run typecheck
 npm run build
+node --experimental-strip-types --test tests/checkout.test.mjs
 ```
 
 Payment-provider webhooks, paid contact unlocks and mobile-money collection are not integrated. Checkout currently offers pay on delivery. Review the database policies and test real authentication, storage and order flows in staging before launch.
