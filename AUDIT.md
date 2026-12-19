@@ -13,7 +13,7 @@
 
 ## Audit limits and safety
 
-- The supplied repository contains a migration set for a fresh schema, not a verified production baseline. The connected Supabase project was inspected, but its account could not create a development branch. Do not apply the staged Shops migration to the primary database until a development branch is available and validated.
+- The supplied repository contains a migration set for a fresh schema, not a verified production baseline. The connected Supabase project was inspected, but its account could not create a development branch. The owner later explicitly requested a live rollout, so the additive Shops migration was applied to the primary database after local PGlite validation.
 - Production data exists according to the project brief. Do not apply the historical fresh-project migrations or invent `0000_baseline.sql` from source alone.
 - Auth identities are inventoried below. This branch removes email/password UI and email confirmation handling; hosted provider configuration remains unchanged because this session has no Auth settings management capability.
 - Live design was not inspected from this checkout. Keep styling within the existing CSS until the deployed baseline can be compared.
@@ -38,7 +38,7 @@
 - Storefronts include shop type, rating, category filters, shop-scoped search, follow/unfollow, public contact actions, share, products, seller categories/orders/settings, and pause/resume. In-app messaging tables and workflows do not exist in this schema, so the dashboard says messaging is not enabled.
 - Shop logo and cover photos are resized to at most 800px and 150 KB. Other photo inputs retain their 1600px limit.
 - Local verification: `npm run typecheck` and `node tests/pglite/validate.cjs` pass, including repeat migration/seed, draft visibility, publication, and contact projection checks. Run `npm run build` before pushing.
-- Remote Supabase migration and Vercel preview remain pending. The connected account could not create a development branch; no preview/check status is available from this checkout.
+- The Shops migration was applied to the connected primary Supabase database at the owner's explicit request; the existing shop remains published and has no contact values. Vercel deployment is still pending: PR #1 is a draft, GitHub shows zero checks, and the current browser session has no control to mark it ready or merge it. Direct push to `main` was rejected by automatic approval review because it would bypass the PR workflow.
 
 ## Connected Supabase inspection (2026-12-19)
 
@@ -46,5 +46,5 @@
 - Remote migrations matched the repository through `20261218140523_harden_public_projections`; the OAuth profile metadata migration is now applied as `20261219121030_google_profile_metadata`.
 - Remote `profiles` includes `full_name`, `phone_whatsapp`, `avatar_url`, and `home_area`, with RLS enabled. The migration's column grant and trigger function were verified after application.
 - Auth identity inventory: 2 confirmed accounts: one has both email and Google identities; one has Google only. No email-only account was found. This is an identity inventory, not confirmation of which providers are enabled in Auth settings.
-- The connected Supabase account does not have permission to list/create development branches. The OAuth profile metadata migration was applied to the connected primary database after checking the live schema and saving the prior trigger definition for rollback reference. The Shops migration remains local and un-applied.
+- The connected Supabase account does not have permission to list/create development branches. The OAuth profile metadata migration was applied to the connected primary database after checking the live schema and saving the prior trigger definition for rollback reference. The Shops migration was subsequently applied to primary following the owner's live-deployment instruction.
 - Live row counts observed: 2 profiles, 1 shop, 1 product. No data was modified by the migration.
