@@ -12,6 +12,7 @@ const categories = [['Crafts','crafts'],['Fashion','fashion'],['Fresh Food','foo
 export default async function Section({ params, searchParams }: Props) {
   const { section } = await params
   const q = await searchParams
+  if (section === 'move') redirect('/travel'+(q.tab ? '?tab='+encodeURIComponent(q.tab) : ''))
   let content: React.ReactNode
   let full = false
   if (section === 'shop' || section === 'search') {
@@ -43,24 +44,27 @@ export default async function Section({ params, searchParams }: Props) {
           <Empty>{term ? 'No matching products.' : 'No products listed yet. Use + to add a product.'}</Empty>}
       </section>
     </>
-  } else if (section === 'move') {
-    const requests = q.tab === 'requests'
+  } else if (section === 'travel') {
+    const tab = q.tab === 'requests' || q.tab === 'parcels' ? q.tab : 'vehicles'
+    const requests = tab !== 'vehicles'
     const result = await listings()
     const { db, user } = await currentUser()
-    const { data: rows, error } = requests ? await db.from('requests').select('*').eq('status','open').order('created_at',{ascending:false}).limit(100) : { data: null, error: null }
+    let requestQuery = db.from('requests').select('*').eq('status','open')
+    requestQuery = tab === 'parcels' ? requestQuery.eq('request_type','parcel') : requestQuery.neq('request_type','parcel')
+    const { data: rows, error } = requests ? await requestQuery.order('created_at',{ascending:false}).limit(100) : { data: null, error: null }
     const { data: vehicles } = requests && user ? await db.from('vehicles').select('id,vehicle_type,plate').eq('owner_id',user.id) : { data: [] }
     const compatible = (type: string, vehicle: string) => type === 'kabaza_ride' ? vehicle === 'kabaza'
       : type === 'intercity_lift' ? ['car','minibus'].includes(vehicle)
       : type.startsWith('cargo_') ? ['truck_1t','truck_2t','truck_3t'].includes(vehicle) && Number(vehicle[6]) >= Number(type[6]) : true
     content = <>
-      <Heading title="Move" sub="Find a ride, parcel service or cargo load."/>
+      <Heading title="Travel" sub="Find a ride, parcel service or cargo load."/>
       {q.error && <p role="alert" className="notice">{q.error}</p>}
-      <div className="segments"><Link className={!requests ? 'selected' : ''} href="/move">Vehicles</Link><Link className={requests ? 'selected' : ''} href="/move?tab=requests">Requests</Link></div>
+      <div className="segments"><Link className={tab === 'vehicles' ? 'selected' : ''} href="/travel">Vehicles</Link><Link className={tab === 'requests' ? 'selected' : ''} href="/travel?tab=requests">Requests</Link><Link className={tab === 'parcels' ? 'selected' : ''} href="/travel?tab=parcels">Parcels</Link></div>
       {requests ? error ? <Empty>Could not load requests.</Empty> : rows?.length ? rows.map(r =>
         <article className="card item" key={r.id}><Badge type={r.request_type}/><h2>{r.origin} → {r.destination}</h2><p>{r.details}</p><small>{new Date(r.needed_at).toLocaleString()}</small><b className="price">{money(r.offer_price_mwk)}</b>
           {user && r.user_id !== user.id && vehicles?.some(v => compatible(r.request_type,v.vehicle_type)) &&
             <form action={perform} className="form"><input type="hidden" name="action" value="acceptRequest"/><input type="hidden" name="id" value={r.id}/>
-              <input type="hidden" name="returnTo" value="/move?tab=requests"/><label>Vehicle<select name="vehicle" required defaultValue="">
+            <input type="hidden" name="returnTo" value={'/travel?tab='+tab}/><label>Vehicle<select name="vehicle" required defaultValue="">
                 <option value="" disabled>Select vehicle</option>{vehicles.filter(v => compatible(r.request_type,v.vehicle_type)).map(v => <option key={v.id} value={v.id}>{v.vehicle_type} · {v.plate}</option>)}
               </select></label><button className="primary">Accept request</button></form>}
         </article>) :
@@ -81,7 +85,7 @@ export default async function Section({ params, searchParams }: Props) {
         <section><h2>Profile</h2><form action={perform} className="card form"><input type="hidden" name="action" value="profile"/><input type="hidden" name="returnTo" value="/me"/>
           <label>Name<input name="name" defaultValue={profile?.full_name || ''} required maxLength={120}/></label>
           <label>Home area<input name="location" defaultValue={profile?.home_area || ''}/></label><button className="primary">Save profile</button></form></section>
-        <section><h2>Account</h2><Link className="sheet-link" href="/cart">Shopping cart ›</Link>
+        <section><h2>Account</h2>
           <form action={perform}><input type="hidden" name="action" value="signout"/><button className="secondary">Sign out</button></form></section>
         <section><div className="row between"><h2>Your shops</h2><Link className="secondary" href="/create?type=shop">Open a shop</Link></div>
           {myShopsError ? <Empty>Could not load your shops.</Empty> : myShops?.length ? myShops.map(s =>

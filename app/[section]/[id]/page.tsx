@@ -6,6 +6,7 @@ import { Share } from '@/components/Share'
 import { catalog, currentUser, listings } from '@/lib/data'
 import { OrderDetail } from '@/components/OrderDetail'
 import { JobDetail } from '@/components/JobDetail'
+import { AddToBag } from '@/components/Bag'
 
 export default async function Detail({ params, searchParams }: {
   params: Promise<{ section: string, id: string }>, searchParams: Promise<{ error?: string }>
@@ -33,7 +34,7 @@ export default async function Detail({ params, searchParams }: {
       <p className="price">{money(price?.price_mwk ?? p.price_mwk)}</p>
       <Link className="small-link" href={'/shops/'+p.shop_id}>{shop?.name || 'View shop'} ›</Link>
       <p>{p.description}</p>
-      <div className="row wrap"><Action action="cart" id={id} quantity returnTo={'/products/'+id}>Add to bag</Action>
+      <div className="row wrap"><AddToBag product={{product_id:id,title:p.title,price_mwk:Number(price?.price_mwk ?? p.price_mwk),photo:photos?.[0]?.url || null}} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
         <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action></div>
       <section><h2>Reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet.</Empty>}</section>
     </>
@@ -61,7 +62,7 @@ export default async function Detail({ params, searchParams }: {
     const { data: rating } = await db.from('driver_rating_summary').select('*').eq('driver_id',l.owner_id).eq('rating_group',l.vehicle_type === 'kabaza' ? 'motorbike' : 'car_truck').maybeSingle()
     const { data: contact } = user ? await db.rpc('contact_for',{p_profile:l.owner_id}) : { data: null }
     const phone = typeof contact === 'string' ? contact.replace(/[^+\d]/g,'') : ''
-    content = <><div className="crumb"><Link href="/move">Move</Link> › Vehicle details</div>
+    content = <><div className="crumb"><Link href="/travel">Travel</Link> › Vehicle details</div>
       <div className="hero-photo"><Photo src={l.photo_url} label={l.vehicle_type}/></div>
       <Badge type={l.vehicle_type}/><Heading title={l.origin_rank+' → '+l.destination}/>
       <p>★ {rating ? Number(rating.average_rating).toFixed(1)+' · '+rating.review_count : 'No reviews yet'}</p>

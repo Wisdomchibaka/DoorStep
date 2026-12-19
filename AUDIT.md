@@ -20,9 +20,16 @@
 
 ## Current page plan
 
-1. Auth cleanup (this branch): Google-only sign-in screen, callback return path, profile completion form, and metadata trigger migration. Hosted provider changes and live OAuth verification remain pending access.
-2. Shell, Travel label/route, and global bag.
-3. Shops, then wholesale/reselling, storefront/checkout, orders, Travel, courier collection, messaging, money, admin, and PWA hardening.
+1. Auth cleanup (PR #1): Google-only sign-in screen, callback return path, profile completion form, and metadata trigger migration. Hosted provider changes and live OAuth verification remain pending access.
+2. Shell, Travel label/route, and global bag (implemented on the same branch after PR #1). `/travel` is canonical, `/move` redirects, Travel has Vehicles/Requests/Parcels filters, and the shared bag supports authenticated cart rows plus guest local storage merged after sign-in. Typecheck and production build pass. Preview deployment is pending GitHub/Vercel integration status.
+3. Next, Shops (per page-by-page workflow; wait for owner review before beginning).
+
+### Page B implementation notes
+
+- The shared header shows a bag count and opens a responsive drawer on regular screens; the drawer provides quantity changes, remove/undo, subtotal, and checkout link. Full-screen forms and the cart checkout route hide the bag control.
+- Guest bag rows are stored in browser local storage. The merge action accepts at most 50 entries, validates product IDs and quantities, and merges only active products into the signed-in user's cart.
+- The source brief requires colorful icon image assets and an exact live-design comparison. No icon asset set or reference screenshot exists in this checkout; those visual checks remain pending access to the live baseline. The existing shell CSS and structure were retained.
+- Verification: `npm run typecheck` and `npm run build` pass. The PGlite validator could not run because its test-only `@electric-sql/pglite` dependency is missing; installing it stalled under restricted network access. The security test module exports a harness function and was not executed standalone.
 
 ## Connected Supabase inspection (2026-12-19)
 

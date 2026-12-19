@@ -50,7 +50,8 @@ export async function perform(form: FormData) {
         ? await supabase.from('cart_items').update({qty: Math.min(999,existing.qty+qty)}).eq('id',existing.id)
         : await supabase.from('cart_items').insert({user_id:user.id,product_id:id,qty})
       if (result.error) throw result.error
-      destination = '/cart'
+      const returnTo = value(form,'returnTo')
+      destination = /^\/products\/[0-9a-f-]{36}$/i.test(returnTo) ? returnTo : '/cart'
     } else if (action === 'removeCart') {
       const { error } = await supabase.from('cart_items').delete().eq('id',id).eq('user_id',user.id)
       if (error) throw error
@@ -173,13 +174,13 @@ export async function perform(form: FormData) {
       if (error || !vehicle) throw error || new Error('Could not create vehicle.')
       const result = await supabase.from('listings').insert({vehicle_id:vehicle.id,vehicle_type:type,listing_mode:'standing_rank',origin_rank:value(form,'origin'),destination:value(form,'destination'),price_mwk:number(form,'price'),status:'active'})
       if (result.error) throw result.error
-      destination = '/move'
+      destination = '/travel'
     } else if (action === 'request') {
       const type = value(form,'type')
       if (!['kabaza_ride','intercity_lift','parcel','cargo_1t','cargo_2t','cargo_3t'].includes(type)) throw new Error('Invalid request type.')
       const { error } = await supabase.from('requests').insert({user_id:user.id,request_type:type,origin:value(form,'origin'),destination:value(form,'destination'),needed_at:value(form,'needed'),details:value(form,'description'),offer_price_mwk:number(form,'price')})
       if (error) throw error
-      destination = '/move?tab=requests'
+      destination = type === 'parcel' ? '/travel?tab=parcels' : '/travel?tab=requests'
     } else if (action === 'profile') {
       const { error } = await supabase.from('profiles').update({full_name:value(form,'name'),home_area:value(form,'location')}).eq('id',user.id)
       if (error) throw error
@@ -193,9 +194,49 @@ export async function perform(form: FormData) {
   }
   if (failure) {
     const back = value(form,'returnTo')
-    const allowed = /^\/(create|cart|me|move|products\/[0-9a-f-]+|shops\/[0-9a-f-]+|vehicles\/[0-9a-f-]+|orders\/[0-9a-f-]+|jobs\/[0-9a-f-]+)(\?[^#]*)?$/i
+    const allowed = /^\/(create|cart|me|travel|move|products\/[0-9a-f-]+|shops\/[0-9a-f-]+|vehicles\/[0-9a-f-]+|orders\/[0-9a-f-]+|jobs\/[0-9a-f-]+)(\?[^#]*)?$/i
     redirect((allowed.test(back) ? back : '/me')+(back.includes('?') && allowed.test(back) ? '&' : '?')+'error='+encodeURIComponent(failure))
   }
   revalidatePath('/', 'layout')
   redirect(destination)
+}
+
+export async function mergeGuestBag(entries: Array<{ productId: string, quantity: number }>) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user || !Array.isArray(entries)) return false
+  const valid = entries.slice(0,50).filter(entry => entry && uuid(entry.productId) && Number.isSafeInteger(entry.quantity) && entry.quantity > 0)
+  if (!valid.length) return false
+  const ids = valid.map(entry => entry.productId)
+  const { data: products, error: productsError } = await supabase.from('products').select('id').in('id',ids).eq('status','active')
+  if (productsError || !products) return false
+  const available = new Set(products.map(product => product.id))
+  for (const entry of valid) {
+    if (!available.has(entry.productId)) continue
+    const { data: existing, error: readError } = await supabase.from('cart_items').select('id,qty').eq('user_id',user.id).eq('product_id',entry.productId).is('variant_id',null).maybeSingle()
+    if (readError) return false
+    const qty = Math.min(999,entry.quantity)
+    const result = existing
+      ? await supabase.from('cart_items').update({qty:Math.min(999,existing.qty+qty)}).eq('id',existing.id)
+      : await supabase.from('cart_items').insert({user_id:user.id,product_id:entry.productId,qty})
+    if (result.error) return false
+  }
+  revalidatePath('/', 'layout')
+  return true
+}
+
+export async function setBagQuantity(productId: string, quantity: number) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user || !uuid(productId) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999) return
+  const { error } = await supabase.from('cart_items').update({qty:quantity}).eq('user_id',user.id).eq('product_id',productId).is('variant_id',null)
+  if (!error) revalidatePath('/', 'layout')
+}
+
+export async function removeBagItem(productId: string) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user || !uuid(productId)) return
+  const { error } = await supabase.from('cart_items').delete().eq('user_id',user.id).eq('product_id',productId).is('variant_id',null)
+  if (!error) revalidatePath('/', 'layout')
 }

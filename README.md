@@ -16,9 +16,9 @@ Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.e
 
 ## Features
 
-- Public shop catalog, search, vehicle listings and transport requests
+- Public shop catalog, search, vehicle listings and transport requests under `/travel` (`/move` redirects)
 - Supabase Google OAuth, persistent cookie sessions and sign out
-- Profile editing, saved products, shop follows, cart and pay-on-delivery checkout
+- Profile editing, saved products, shop follows, a global bag with guest-to-account cart merge, and pay-on-delivery checkout
 - Shop, product, vehicle and request publishing with optional photo uploads
 - Booking, order timeline, courier receipt upload, checker review and shipment audit trail
 
