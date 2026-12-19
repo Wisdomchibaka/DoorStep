@@ -31,6 +31,8 @@ export default async function Section({ params, searchParams }: Props) {
     content = <>
       {section === 'shop' ? <>
         <div className="row between"><Heading title="Shop" sub="Discover local shops and products."/><Link className="round" href="/search" aria-label="Search">⌕</Link></div>
+        <section className="card form"><h2>Doorstep Warehouse</h2><p>Shop Doorstep’s wholesale supply for your business.</p>
+          <Link className="primary" href="/warehouse">Browse warehouse</Link></section>
         <section><h2>Categories</h2><div className="category-grid">{categories.map(([label,image]) =>
           <Link key={label} className="category" href={'/search?category='+encodeURIComponent(label)}><Photo src={'/images/'+image+'.png'} label={label}/><strong>{label}</strong></Link>)}</div></section>
       </> : <>

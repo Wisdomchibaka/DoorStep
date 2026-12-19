@@ -22,6 +22,9 @@ Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.e
 - Shop, product, vehicle and request publishing with optional photo uploads
 - Wholesale units, minimum quantities and bulk prices, with opt-in resale listings and linked supplier orders
 - Booking, order timeline, courier receipt upload, checker review and shipment audit trail
+- Doorstep Warehouse at `/warehouse`, with a separate catalog for Doorstep-managed wholesale products
+
+The warehouse uses the usual shop dashboard. Its owner can add products from the warehouse shop page and manage orders there. Products appear in the warehouse catalog once published. The initial warehouse setup is in `supabase/seed_doorstep_warehouse.sql` and requires a single existing shop owner. It creates the shop and a general category without adding inventory.
 
 ## Wholesale and reselling
 
