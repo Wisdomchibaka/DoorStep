@@ -3,6 +3,7 @@ import { Frame } from '@/components/Frame'
 import { Empty, Heading, ProductTile } from '@/components/UI'
 import { catalog } from '@/lib/data'
 import { createClient } from '@/lib/supabase/server'
+import { marketplaceEnabled } from '@/lib/marketplace/config'
 
 export const metadata = {
   title: 'DoorStep Warehouse',
@@ -23,6 +24,7 @@ export default async function Warehouse({ searchParams }: {
     <Heading title="DoorStep Warehouse" sub="Wholesale supply for people starting or growing a shop."/>
     {shop?.location && <p className="muted">{shop.location}</p>}
     <div className="row wrap"><Link className="secondary" href="/shop">Explore other shops</Link>
+      {marketplaceEnabled() && <Link className="primary" href="/marketplace">Wholesale marketplace</Link>}
       {shop && <Link className="secondary" href={'/shops/'+shop.id}>Warehouse shop page</Link>}</div>
     <section><h2>Warehouse products</h2>
       <form className="search-form" action="/warehouse"><input name="q" defaultValue={q} placeholder="Search warehouse products"/>

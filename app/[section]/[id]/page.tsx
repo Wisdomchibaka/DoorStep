@@ -13,6 +13,7 @@ import { perform } from '@/app/actions'
 import { createClient } from '@/lib/supabase/server'
 import { whatsappDigits } from '@/lib/whatsapp'
 import { displayShopName, displayShopText } from '@/lib/brand'
+import { marketplaceEnabled } from '@/lib/marketplace/config'
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string; id: string }> }): Promise<Metadata> {
   const { section, id } = await params
@@ -79,7 +80,9 @@ export default async function Detail({ params, searchParams }: {
       <p>{p.description}</p>
       <div className="row wrap"><AddToBag product={{product_id:id,title:p.title,price_mwk:startingPrice,photo:photos?.[0]?.url || null}} minQuantity={Number(p.min_order_qty || 1)} variants={variants?.map(variant => ({...variant,price_mwk:Number(variant.price_mwk)})) || []} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
         <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action>
-        {shop?.shop_type === 'wholesale' && p.allow_resale && <Link className="secondary" href={'/resell?source='+id}>Resell this product</Link>}
+        {shop?.shop_type === 'wholesale' && p.allow_resale && (marketplaceEnabled()
+          ? <Link className="secondary" href="/marketplace">Source stock</Link>
+          : <Link className="secondary" href={'/resell?source='+id}>Resell this product</Link>)}
         <Share title={p.title+' · '+(shop?.name ? displayShopName(shop.name) : 'DoorStep')} description={'See '+p.title+' from '+(shop?.name ? displayShopName(shop.name) : 'this shop')+' on DoorStep.'} url={'/products/'+id}/></div>
       <section><h2>Reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet.</Empty>}</section>
     </>
@@ -114,7 +117,9 @@ export default async function Detail({ params, searchParams }: {
         {shop.email && <a className="secondary" href={'mailto:'+shop.email}>Email</a>}
         <Share title={'DoorStep shop · '+displayShopName(shop.name)} description={'Visit '+displayShopName(shop.name)+' on DoorStep.'} url={'/shops/'+id}/>
         {owner ? <><Link className="primary" href={'/create?type=product&shop='+id}>Add a product</Link>
-          <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop</Link></> :
+          <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop</Link>
+          {marketplaceEnabled() && <Link className="secondary" href={shop.shop_type === 'wholesale' ? '/marketplace/manage' : '/marketplace/stock?shop='+id}>
+            {shop.shop_type === 'wholesale' ? 'Manage wholesale offers' : 'Manage received stock'}</Link>}</> :
           user ? <Action action={followed ? 'unfollow' : 'follow'} id={id} returnTo={'/shops/'+id}>{followed ? 'Following · Unfollow' : 'Follow shop'}</Action> :
             <Link className="secondary" href="/auth">Sign in to follow</Link>}
       </div>
@@ -127,6 +132,11 @@ export default async function Detail({ params, searchParams }: {
         {selectedCategory && <input type="hidden" name="category" value={selectedCategory.name}/>}<button className="primary">Search</button></form>
       {owner && <section className="seller-dashboard">
         <h2>Seller dashboard</h2><nav className="segments wrap"><a href="#products">Products</a><a href="#categories">Categories</a><a href="#orders">Orders</a><a href="#messages">Messages</a><a href="#settings">Settings</a></nav>
+        {marketplaceEnabled() && <div className="row wrap">
+          <Link className="primary" href={shop.shop_type === 'wholesale' ? '/marketplace/manage' : '/marketplace/stock?shop='+id}>
+            {shop.shop_type === 'wholesale' ? 'My wholesale store' : 'My shop stock'}</Link>
+          <Link className="secondary" href="/marketplace/purchases">Wholesale orders</Link>
+        </div>}
         <div className="card form"><h3>Manage listings</h3>{managedProducts?.length ? managedProducts.map(product =>
           <div className="row between wrap" key={product.id}><div><strong>{product.title}</strong><small> · {product.resale_paused ? 'Resale paused' : product.status}</small></div>
             {shop.shop_type === 'wholesale' && <form action={perform}><input type="hidden" name="action" value="resalePermission"/>

@@ -5,6 +5,8 @@ import { Frame } from './Frame'
 import { Heading, money } from './UI'
 import { perform } from '@/app/actions'
 import { displayShopName } from '@/lib/brand'
+import { marketplaceEnabled } from '@/lib/marketplace/config'
+import { MarketSaleDetail } from './MarketSaleDetail'
 
 export async function OrderDetail({ id, error }: { id: string, error?: string }) {
   const { db, user } = await currentUser()
@@ -21,6 +23,12 @@ export async function OrderDetail({ id, error }: { id: string, error?: string })
   const { data: events } = shipment ? await db.from('shipment_events').select('id,action,created_at').eq('shipment_id',shipment.id).order('created_at') : { data: [] }
   const signed = shipment ? await db.storage.from('receipts').createSignedUrl(shipment.receipt_path,60) : null
   const seller = shop?.owner_id === user.id || !!staff
+  if (marketplaceEnabled()) {
+    const { data: managed, error: marketError } = await db.from('market_sales').select('order_id').eq('order_id',id).maybeSingle()
+    if (marketError) throw new Error('Could not load marketplace order details.')
+    if (managed) return <MarketSaleDetail id={id} status={order.status} total={order.total_mwk ?? order.subtotal_mwk+order.delivery_fee_mwk} fee={order.delivery_fee_mwk}
+      payment={order.payment_status} items={items || []} seller={seller} buyer={order.buyer_id === user.id} error={error}/>
+  }
   const { data: linked } = order.order_kind === 'customer' && seller
     ? await db.from('orders').select('id,supplier_acceptance').eq('parent_order_id',id).eq('order_kind','supplier')
     : { data: [] }

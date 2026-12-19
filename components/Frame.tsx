@@ -4,6 +4,7 @@ import { Bag, type BagItem } from './Bag'
 import { InstallAppBanner } from './InstallAppBanner'
 import { createClient } from '@/lib/supabase/server'
 import { quoteLines } from '@/lib/pricing'
+import { marketplaceEnabled } from '@/lib/marketplace/config'
 
 export async function Frame({ children, full = false }: { children: React.ReactNode, full?: boolean }) {
   const supabase = await createClient()
@@ -38,6 +39,6 @@ export async function Frame({ children, full = false }: { children: React.ReactN
     </header>
     <main className="content"><InstallAppBanner/>{children}</main>
     <footer className="company-footer">DoorStep Technologies · <Link href="/privacy">Privacy policy</Link></footer>
-    {!full && <Navigation/>}
+    {!full && <Navigation marketplace={marketplaceEnabled()}/>}
   </div>
 }

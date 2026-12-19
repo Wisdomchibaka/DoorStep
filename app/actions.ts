@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import type { Database } from '@/src/types/database'
+import { placeMarketplaceSale } from '@/lib/marketplace/checkout'
 
 type Enums = Database['public']['Enums']
 
@@ -87,8 +88,11 @@ export async function perform(form: FormData) {
     } else if (action === 'order') {
       const key = value(form,'key')
       if (!uuid(key)) throw new Error('Invalid checkout key.')
-      const { error } = await supabase.rpc('place_order',{p_shop:id,p_address:{address:value(form,'address')},p_method:'pay_on_delivery',p_key:key})
-      if (error) throw error
+      const handled = await placeMarketplaceSale(supabase,user.id,id,value(form,'address'),key,Number(value(form,'expected_total')))
+      if (!handled) {
+        const { error } = await supabase.rpc('place_order',{p_shop:id,p_address:{address:value(form,'address')},p_method:'pay_on_delivery',p_key:key})
+        if (error) throw error
+      }
       destination = '/orders'
     } else if (action === 'book') {
       const { data: job, error } = await supabase.rpc('book_listing',{p_listing:id,p_qty:number(form,'quantity')})

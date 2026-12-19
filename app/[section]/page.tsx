@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { whatsappDigits } from '@/lib/whatsapp'
 import { quoteLines } from '@/lib/pricing'
 import { displayShopName, displayShopText } from '@/lib/brand'
+import { marketplaceEnabled } from '@/lib/marketplace/config'
 
 type Props = { params: Promise<{ section: string }>, searchParams: Promise<Record<string,string | undefined>> }
 const categories = [['Crafts','crafts'],['Fashion','fashion'],['Fresh Food','food'],['Electronics','electronics']]
@@ -33,7 +34,8 @@ export default async function Section({ params, searchParams }: Props) {
       {section === 'shop' ? <>
         <div className="row between"><Heading title="Shop" sub="Discover local shops and products."/><Link className="round" href="/search" aria-label="Search">⌕</Link></div>
         <section className="card form"><h2>DoorStep Warehouse</h2><p>Shop DoorStep’s wholesale supply for your business.</p>
-          <Link className="primary" href="/warehouse">Browse warehouse</Link></section>
+          <Link className="primary" href="/warehouse">Browse warehouse</Link>
+          {marketplaceEnabled() && <Link className="secondary" href="/marketplace">Source stock from wholesalers</Link>}</section>
         <section><h2>Categories</h2><div className="category-grid">{categories.map(([label,image]) =>
           <Link key={label} className="category" href={'/search?category='+encodeURIComponent(label)}><Photo src={'/images/'+image+'.png'} label={label}/><strong>{label}</strong></Link>)}</div></section>
       </> : <>
@@ -147,15 +149,30 @@ export default async function Section({ params, searchParams }: Props) {
         const variant = cartVariants?.find(v => v.id === item.variant_id && v.product_id === item.product_id)
         return product ? [{id:item.id,productId:product.id,shopId:product.shop_id,basePrice:variant?.price_mwk ?? product.price_mwk,quantity:item.qty}] : []
       }))
+      const { data: marketTerms, error: termsError } = marketplaceEnabled() && shopIds.length
+        ? await db.from('market_shop_terms').select('shop_id,retail_delivery_fee_mwk').in('shop_id',shopIds)
+        : {data:[],error:null}
+      const { data: managedListings, error: listingError } = marketplaceEnabled() && productIds.length
+        ? await db.from('market_listings').select('product_id,shop_id').in('product_id',productIds)
+        : {data:[],error:null}
+      const managedShops = new Set((managedListings || []).map(row => row.shop_id))
       content = <><Heading title="Shopping cart"/>{error}{cartError ? <Empty>Could not load cart.</Empty> : !items?.length ? <Empty>Your cart is empty. <Link href="/shop">Browse Shop</Link></Empty> : <>
+        {(termsError || listingError) && <p className="notice">Delivery quotes are unavailable. Try again before checkout.</p>}
         {items.map(i => { const product = cartProducts?.find(p => p.id === i.product_id); const variant = cartVariants?.find(row => row.id === i.variant_id && row.product_id === i.product_id); return <div className="card item" key={i.id}>
           <strong>{product?.title || 'Product'}</strong>{variant && <p>{variant.label}</p>}<p>{money(quotes.get(i.id) ?? variant?.price_mwk ?? product?.price_mwk ?? 0)} per unit · Quantity {i.qty}</p>
           <Action action="removeCart" id={i.id} secondary returnTo="/cart">Remove</Action></div>})}
-        {shopIds.map(shop => <form key={shop} action={perform} className="card form item">
+        {shopIds.map(shop => {
+          const fee = managedShops.has(shop) ? marketTerms?.find(row => row.shop_id === shop)?.retail_delivery_fee_mwk || 0 : 0
+          const subtotal = (items || []).filter(item => cartProducts?.find(product => product.id === item.product_id)?.shop_id === shop)
+            .reduce((sum,item) => sum+(quotes.get(item.id) || 0)*item.qty,0)
+          return <form key={shop} action={perform} className="card form item">
           <h2>Checkout · Shop {shop.slice(0,8)}</h2><input type="hidden" name="action" value="order"/><input type="hidden" name="id" value={shop}/>
           <input type="hidden" name="key" value={randomUUID()}/><input type="hidden" name="returnTo" value="/cart"/>
-          <label>Delivery address<input name="address" required/></label><p>Payment on delivery</p><button className="primary">Confirm order</button>
-        </form>)}</>}</>
+          <input type="hidden" name="expected_total" value={subtotal+fee}/>
+          <label>Delivery address<input name="address" required/></label>
+          {managedShops.has(shop) && <p>Delivery {money(fee)} · Total {money(subtotal+fee)}</p>}
+          <p>Payment on delivery</p><button className="primary" disabled={!!termsError || !!listingError}>Confirm order</button>
+        </form>})}</>}</>
     } else {
       full = true
       const type = ['product','shop','vehicle','request'].includes(q.type || '') ? q.type! : 'product'
