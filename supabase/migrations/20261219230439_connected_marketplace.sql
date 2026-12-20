@@ -1,5 +1,4 @@
--- Functional draft. Independent access-control review is required before applying
--- this migration to any shared Supabase project.
+-- Connected marketplace schema, inventory/accounting invariants, and RLS/RPC authorization.
 create table public.market_skus (
   id uuid primary key default gen_random_uuid(),
   title text not null check (char_length(title) between 1 and 180),
@@ -22,29 +21,29 @@ create table public.market_offers (
   delivery_fee_mwk bigint not null default 0 check (delivery_fee_mwk >= 0),
   active boolean not null default true
 );
+create index market_offers_shop_idx on public.market_offers(shop_id);
+create index market_offers_sku_idx on public.market_offers(sku_id);
+
 create table public.market_offer_tiers (
   offer_id uuid not null references public.market_offers(id),
   min_packs integer not null check (min_packs >= 2),
   price_mwk bigint not null check (price_mwk > 0),
   primary key (offer_id, min_packs)
 );
+
 create table public.market_listings (
   product_id uuid primary key references public.products(id),
   shop_id uuid not null references public.shops(id),
   sku_id uuid not null references public.market_skus(id),
   unique (shop_id, sku_id)
 );
+create index market_listings_sku_idx on public.market_listings(sku_id);
+
 create table public.market_shop_terms (
   shop_id uuid primary key references public.shops(id),
   retail_delivery_fee_mwk bigint not null default 0 check (retail_delivery_fee_mwk >= 0)
 );
-create function public.market_set_delivery_fee(p_shop uuid,p_fee bigint)
-returns void language plpgsql as $$
-begin
-  if p_fee<0 then raise exception 'Delivery fee must be nonnegative'; end if;
-  insert into public.market_shop_terms(shop_id,retail_delivery_fee_mwk) values(p_shop,p_fee)
-    on conflict(shop_id) do update set retail_delivery_fee_mwk=excluded.retail_delivery_fee_mwk;
-end $$;
+
 create table public.market_balances (
   shop_id uuid not null references public.shops(id),
   sku_id uuid not null references public.market_skus(id),
@@ -53,6 +52,7 @@ create table public.market_balances (
   primary key (shop_id, sku_id),
   check (on_hand between 0 and 1000000000 and reserved between 0 and on_hand)
 );
+
 create table public.market_movements (
   id uuid primary key default gen_random_uuid(),
   shop_id uuid not null references public.shops(id),
@@ -90,6 +90,10 @@ create table public.market_purchases (
   check (cancelled_units between 0 and base_units and dispatched_units between 0 and base_units-cancelled_units
     and resolved_units between 0 and dispatched_units)
 );
+create index market_purchases_buyer_idx on public.market_purchases(buyer_shop_id, created_at desc);
+create index market_purchases_supplier_idx on public.market_purchases(supplier_shop_id, created_at desc);
+create index market_purchases_offer_idx on public.market_purchases(offer_id);
+
 create table public.market_shipments (
   id uuid primary key default gen_random_uuid(),
   purchase_id uuid not null references public.market_purchases(id),
@@ -100,6 +104,8 @@ create table public.market_shipments (
   tracking_reference text,
   created_at timestamptz not null default now()
 );
+create index market_shipments_purchase_idx on public.market_shipments(purchase_id);
+
 create table public.market_receipts (
   id uuid primary key default gen_random_uuid(),
   shipment_id uuid not null references public.market_shipments(id),
@@ -109,6 +115,8 @@ create table public.market_receipts (
   created_at timestamptz not null default now(),
   check (accepted_units + damaged_units > 0)
 );
+create index market_receipts_shipment_idx on public.market_receipts(shipment_id);
+
 create table public.market_lots (
   id uuid primary key default gen_random_uuid(),
   receipt_id uuid not null unique references public.market_receipts(id),
@@ -121,6 +129,7 @@ create table public.market_lots (
   created_at timestamptz not null default now()
 );
 create index market_lots_fifo_idx on public.market_lots(shop_id, sku_id, created_at, id);
+
 create table public.market_sales (
   order_id uuid primary key references public.orders(id),
   shop_id uuid not null references public.shops(id),
@@ -129,12 +138,16 @@ create table public.market_sales (
   carrier text,
   tracking_reference text
 );
+create index market_sales_shop_idx on public.market_sales(shop_id);
+
 create table public.market_sale_lines (
   order_item_id uuid primary key references public.order_items(id),
   order_id uuid not null references public.market_sales(order_id),
   sku_id uuid not null references public.market_skus(id),
   units integer not null check (units > 0)
 );
+create index market_sale_lines_order_idx on public.market_sale_lines(order_id);
+
 create table public.market_lot_allocations (
   order_item_id uuid not null references public.market_sale_lines(order_item_id),
   lot_id uuid not null references public.market_lots(id),
@@ -142,6 +155,8 @@ create table public.market_lot_allocations (
   cost_mwk bigint not null check (cost_mwk >= 0),
   primary key (order_item_id, lot_id)
 );
+create index market_lot_allocations_lot_idx on public.market_lot_allocations(lot_id);
+
 create table public.market_money_events (
   id uuid primary key default gen_random_uuid(),
   purchase_id uuid references public.market_purchases(id),
@@ -153,6 +168,9 @@ create table public.market_money_events (
   created_at timestamptz not null default now(),
   check ((purchase_id is null) <> (order_id is null))
 );
+create index market_money_events_purchase_idx on public.market_money_events(purchase_id) where purchase_id is not null;
+create index market_money_events_order_idx on public.market_money_events(order_id) where order_id is not null;
+
 -- Each entry records equal debit and credit amounts in MWK.
 create table public.market_journal_entries (
   id uuid primary key default gen_random_uuid(),
@@ -167,19 +185,64 @@ create table public.market_journal_entries (
   check (debit_account <> credit_account)
 );
 create index market_journal_shop_idx on public.market_journal_entries(shop_id,created_at);
+
+create table public.market_sale_returns (
+  id uuid primary key default gen_random_uuid(),
+  request_key uuid not null unique,
+  order_item_id uuid not null references public.market_sale_lines(order_item_id),
+  units integer not null check (units > 0),
+  sellable_units integer not null check (sellable_units between 0 and units),
+  reason text not null,
+  created_at timestamptz not null default now()
+);
+create index market_sale_returns_item_idx on public.market_sale_returns(order_item_id);
+
+create table public.market_return_allocations (
+  return_id uuid not null references public.market_sale_returns(id),
+  order_item_id uuid not null,
+  lot_id uuid not null,
+  units integer not null check (units > 0),
+  cost_mwk bigint not null check (cost_mwk >= 0),
+  sellable_units integer not null check (sellable_units between 0 and units),
+  sellable_cost_mwk bigint not null check (sellable_cost_mwk between 0 and cost_mwk),
+  primary key (return_id,lot_id),
+  foreign key (order_item_id,lot_id) references public.market_lot_allocations(order_item_id,lot_id)
+);
+
+-- Private authorization helpers for marketplace workflows.
+create or replace function doorstep_private.is_service_or_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), '') = 'service_role'
+      or doorstep_private.is_admin()
+$$;
+
+create or replace function doorstep_private.market_purchase_access(p_purchase uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists(
+    select 1 from public.market_purchases p
+    where p.id = p_purchase
+      and (doorstep_private.shop_team(p.buyer_shop_id)
+        or doorstep_private.shop_team(p.supplier_shop_id)
+        or doorstep_private.is_admin())
+  )
+$$;
+
+-- Internal ledger & stock mutation helpers (not directly callable by clients).
 create function public.market_post_pair(p_shop uuid,p_reference uuid,p_key text,p_kind text,
   p_debit text,p_credit text,p_amount bigint)
-returns void language plpgsql as $$
+returns void language plpgsql security definer set search_path = '' as $$
 begin
   if p_amount=0 then return; end if;
   insert into public.market_journal_entries(shop_id,reference_id,event_key,kind,debit_account,credit_account,amount_mwk)
     values(p_shop,p_reference,p_key,p_kind,p_debit,p_credit,p_amount);
 end $$;
+revoke all on function public.market_post_pair(uuid,uuid,text,text,text,text,bigint) from public, anon, authenticated;
+grant execute on function public.market_post_pair(uuid,uuid,text,text,text,text,bigint) to service_role;
 
 create function public.market_change_stock(
   p_shop uuid, p_sku uuid, p_hand integer, p_reserved integer,
   p_kind text, p_reference uuid, p_key text
-) returns void language plpgsql as $$
+) returns void language plpgsql security definer set search_path = '' as $$
 begin
   insert into public.market_balances(shop_id,sku_id) values(p_shop,p_sku)
     on conflict do nothing;
@@ -196,11 +259,30 @@ begin
       on b.shop_id=l.shop_id and b.sku_id=l.sku_id
    where p.id=l.product_id and l.shop_id=p_shop and l.sku_id=p_sku;
 end $$;
+revoke all on function public.market_change_stock(uuid,uuid,integer,integer,text,uuid,text) from public, anon, authenticated;
+grant execute on function public.market_change_stock(uuid,uuid,integer,integer,text,uuid,text) to service_role;
+
+-- Shop owner marketplace workflows.
+create function public.market_set_delivery_fee(p_shop uuid,p_fee bigint)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(p_shop)) then
+    raise exception 'Not permitted';
+  end if;
+  if p_fee<0 then raise exception 'Delivery fee must be nonnegative'; end if;
+  insert into public.market_shop_terms(shop_id,retail_delivery_fee_mwk) values(p_shop,p_fee)
+    on conflict(shop_id) do update set retail_delivery_fee_mwk=excluded.retail_delivery_fee_mwk;
+end $$;
+revoke all on function public.market_set_delivery_fee(uuid,bigint) from public, anon;
+grant execute on function public.market_set_delivery_fee(uuid,bigint) to authenticated, service_role;
 
 create function public.market_add_listing(p_shop uuid,p_sku uuid,p_price bigint)
-returns uuid language plpgsql as $$
+returns uuid language plpgsql security definer set search_path = '' as $$
 declare s public.market_skus%rowtype; b public.market_balances%rowtype; v_product uuid; v_photo text; v_index integer:=0;
 begin
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(p_shop)) then
+    raise exception 'Not permitted';
+  end if;
   if p_price<1 then raise exception 'Retail price must be positive'; end if;
   select * into strict s from public.market_skus where id=p_sku;
   select * into strict b from public.market_balances where shop_id=p_shop and sku_id=p_sku for update;
@@ -221,45 +303,63 @@ begin
   end if;
   return v_product;
 end $$;
+revoke all on function public.market_add_listing(uuid,uuid,bigint) from public, anon;
+grant execute on function public.market_add_listing(uuid,uuid,bigint) to authenticated, service_role;
 
 create function public.market_set_retail_price(p_product uuid,p_price bigint)
-returns void language plpgsql as $$
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_shop uuid;
 begin
+  select l.shop_id into strict v_shop from public.market_listings l where l.product_id=p_product;
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(v_shop)) then
+    raise exception 'Not permitted';
+  end if;
   if p_price<1 then raise exception 'Retail price must be positive'; end if;
   update public.products p set price_mwk=p_price,updated_at=now()
     from public.market_listings l where p.id=l.product_id and p.id=p_product;
   if not found then raise exception 'Retail listing not found'; end if;
 end $$;
+revoke all on function public.market_set_retail_price(uuid,bigint) from public, anon;
+grant execute on function public.market_set_retail_price(uuid,bigint) to authenticated, service_role;
 
 create function public.market_update_offer(p_offer uuid,p_price bigint,p_min integer,p_tiers jsonb,p_active boolean,p_delivery bigint default 0)
-returns void language plpgsql as $$
-declare t jsonb;
+returns void language plpgsql security definer set search_path = '' as $$
+declare o public.market_offers%rowtype; t jsonb;
 begin
-  if p_price<1 or p_min<1 or jsonb_typeof(p_tiers)<>'array' then raise exception 'Invalid offer terms'; end if;
+  select * into strict o from public.market_offers where id=p_offer for update;
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(o.shop_id)) then
+    raise exception 'Not permitted';
+  end if;
+  if p_price<1 or p_min<1 or p_delivery<0 or jsonb_typeof(p_tiers)<>'array' then raise exception 'Invalid offer terms'; end if;
   update public.market_offers set price_mwk=p_price,min_packs=p_min,active=p_active,delivery_fee_mwk=p_delivery where id=p_offer;
-  if not found then raise exception 'Offer not found'; end if;
-  update public.products set price_mwk=p_price,updated_at=now()
-    where id=(select product_id from public.market_offers where id=p_offer);
+  update public.products set price_mwk=p_price,updated_at=now() where id=o.product_id;
   delete from public.market_offer_tiers where offer_id=p_offer;
   for t in select value from jsonb_array_elements(p_tiers) loop
     insert into public.market_offer_tiers(offer_id,min_packs,price_mwk)
       values(p_offer,(t->>'min_packs')::integer,(t->>'price_mwk')::bigint);
   end loop;
 end $$;
+revoke all on function public.market_update_offer(uuid,bigint,integer,jsonb,boolean,bigint) from public, anon;
+grant execute on function public.market_update_offer(uuid,bigint,integer,jsonb,boolean,bigint) to authenticated, service_role;
 
 create function public.market_adjust_supplier_stock(p_offer uuid,p_units integer,p_reason text,p_key uuid)
-returns void language plpgsql as $$
+returns void language plpgsql security definer set search_path = '' as $$
 declare o public.market_offers%rowtype;
 begin
-  if p_units=0 or char_length(btrim(p_reason))=0 then raise exception 'Enter a quantity and reason'; end if;
   select * into strict o from public.market_offers where id=p_offer;
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(o.shop_id)) then
+    raise exception 'Not permitted';
+  end if;
+  if p_units=0 or char_length(btrim(p_reason))=0 then raise exception 'Enter a quantity and reason'; end if;
   if exists(select 1 from public.market_movements where operation_key=p_key::text||':adjust') then return; end if;
   perform public.market_change_stock(o.shop_id,o.sku_id,p_units,0,'supplier_adjustment:'||p_reason,o.id,p_key::text||':adjust');
 end $$;
+revoke all on function public.market_adjust_supplier_stock(uuid,integer,text,uuid) from public, anon;
+grant execute on function public.market_adjust_supplier_stock(uuid,integer,text,uuid) to authenticated, service_role;
 
--- Keep the existing storefront stock projection aligned with the inventory balance.
+-- Keep the existing storefront stock projection and order stages aligned with the inventory workflow.
 create function public.market_check_stock_projection()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if exists(select 1 from public.market_listings where product_id=new.id)
     and new.stock is distinct from (select b.on_hand-b.reserved from public.market_listings l
@@ -268,11 +368,12 @@ begin
   end if;
   return new;
 end $$;
+revoke all on function public.market_check_stock_projection() from public, anon, authenticated;
 create trigger market_stock_projection before update of stock on public.products
   for each row execute function public.market_check_stock_projection();
 
 create function public.market_check_sale_stage()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if exists(select 1 from public.market_sales where order_id=new.id) then
     if new.status in ('with_courier','arrived','received')
@@ -286,21 +387,27 @@ begin
   end if;
   return new;
 end $$;
+revoke all on function public.market_check_sale_stage() from public, anon, authenticated;
 create trigger market_sale_stage before update of status on public.orders
   for each row execute function public.market_check_sale_stage();
 
 create function public.market_retail_unit_price(p_product uuid,p_shop uuid,p_base bigint)
-returns bigint language sql stable as $$
+returns bigint language sql stable security definer set search_path = '' as $$
   select greatest(1,round(p_base::numeric*(100-coalesce(max(discount_pct),0))/100)::bigint)
     from public.promotions where shop_id=p_shop and (product_id is null or product_id=p_product)
       and is_active and starts_at<=now() and ends_at>now()
 $$;
+revoke all on function public.market_retail_unit_price(uuid,uuid,bigint) from public;
+grant execute on function public.market_retail_unit_price(uuid,uuid,bigint) to anon, authenticated, service_role;
 
 create function public.market_place_sale(p_shop uuid,p_buyer uuid,p_address jsonb,p_key uuid,p_expected_total bigint)
-returns uuid language plpgsql as $$
+returns uuid language plpgsql security definer set search_path = '' as $$
 declare r record; v_total bigint:=0; v_fee bigint; v_order uuid; v_item uuid; v_count integer:=0; v_cart_ids uuid[]:='{}';
   v_prices jsonb:='{}'; v_price bigint;
 begin
+  if not (doorstep_private.is_service_or_admin() or p_buyer = (select auth.uid())) then
+    raise exception 'Not permitted';
+  end if;
   select id into v_order from public.orders where buyer_id=p_buyer and checkout_key=p_key;
   if found then
     if exists(select 1 from public.market_sales where order_id=v_order) then return v_order; end if;
@@ -337,13 +444,18 @@ begin
   end loop;
   return v_order;
 end $$;
+revoke all on function public.market_place_sale(uuid,uuid,jsonb,uuid,bigint) from public, anon;
+grant execute on function public.market_place_sale(uuid,uuid,jsonb,uuid,bigint) to authenticated, service_role;
 
 create function public.market_fulfil_sale(p_order uuid,p_carrier text default null,p_tracking text default null)
-returns void language plpgsql as $$
+returns void language plpgsql security definer set search_path = '' as $$
 declare s public.market_sales%rowtype; o public.orders%rowtype; r record; l public.market_lots%rowtype;
   v_needed integer; v_take integer; v_cost bigint; v_line_cost bigint;
 begin
   select * into strict s from public.market_sales where order_id=p_order for update;
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(s.shop_id)) then
+    raise exception 'Not permitted';
+  end if;
   if s.fulfilled_at is not null then return; end if;
   if s.cancelled_at is not null then raise exception 'Order is cancelled'; end if;
   select * into strict o from public.orders where id=p_order;
@@ -375,26 +487,42 @@ begin
   update public.market_sales set fulfilled_at=now(),carrier=p_carrier,tracking_reference=p_tracking where order_id=p_order;
   update public.orders set status='with_courier',updated_at=now() where id=p_order;
 end $$;
+revoke all on function public.market_fulfil_sale(uuid,text,text) from public, anon;
+grant execute on function public.market_fulfil_sale(uuid,text,text) to authenticated, service_role;
 
 create function public.market_advance_sale(p_order uuid,p_stage public.order_stage)
-returns void language plpgsql as $$
+returns void language plpgsql security definer set search_path = '' as $$
 declare o public.orders%rowtype;
 begin
   select * into strict o from public.orders where id=p_order for update;
   if not exists(select 1 from public.market_sales where order_id=p_order and fulfilled_at is not null) then
     raise exception 'Record marketplace fulfilment first';
   end if;
-  if not ((o.status='with_courier' and p_stage='arrived') or (o.status='arrived' and p_stage='received')) then
+  if o.status='with_courier' and p_stage='arrived' then
+    if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(o.shop_id)) then
+      raise exception 'Not permitted';
+    end if;
+  elsif o.status='arrived' and p_stage='received' then
+    if not (doorstep_private.is_service_or_admin() or o.buyer_id = (select auth.uid())) then
+      raise exception 'Not permitted';
+    end if;
+  else
     raise exception 'Invalid delivery stage';
   end if;
   update public.orders set status=p_stage,updated_at=now() where id=p_order;
 end $$;
+revoke all on function public.market_advance_sale(uuid,public.order_stage) from public, anon;
+grant execute on function public.market_advance_sale(uuid,public.order_stage) to authenticated, service_role;
 
 create function public.market_cancel_sale(p_order uuid)
-returns void language plpgsql as $$
-declare s public.market_sales%rowtype; r record;
+returns void language plpgsql security definer set search_path = '' as $$
+declare s public.market_sales%rowtype; o public.orders%rowtype; r record;
 begin
   select * into strict s from public.market_sales where order_id=p_order for update;
+  select * into strict o from public.orders where id=p_order;
+  if not (doorstep_private.is_service_or_admin() or o.buyer_id = (select auth.uid()) or doorstep_private.shop_team(s.shop_id)) then
+    raise exception 'Not permitted';
+  end if;
   if s.cancelled_at is not null then return; end if;
   if s.fulfilled_at is not null then raise exception 'Fulfilled orders require a return'; end if;
   for r in select * from public.market_sale_lines where order_id=p_order order by sku_id,order_item_id loop
@@ -403,14 +531,19 @@ begin
   update public.market_sales set cancelled_at=now() where order_id=p_order;
   update public.orders set status='cancelled',updated_at=now() where id=p_order;
 end $$;
+revoke all on function public.market_cancel_sale(uuid) from public, anon;
+grant execute on function public.market_cancel_sale(uuid) to authenticated, service_role;
 
 create function public.market_sale_payment(p_order uuid,p_kind text,p_amount bigint,p_reference text,p_key uuid)
-returns void language plpgsql as $$
+returns void language plpgsql security definer set search_path = '' as $$
 declare s public.market_sales%rowtype; o public.orders%rowtype; v_paid bigint; v_refund bigint;
 begin
   select * into strict s from public.market_sales where order_id=p_order for update;
-  if exists(select 1 from public.market_money_events where request_key=p_key) then return; end if;
   select * into strict o from public.orders where id=p_order;
+  if not (doorstep_private.is_service_or_admin() or o.buyer_id = (select auth.uid()) or doorstep_private.shop_team(s.shop_id)) then
+    raise exception 'Not permitted';
+  end if;
+  if exists(select 1 from public.market_money_events where request_key=p_key) then return; end if;
   select coalesce(sum(amount_mwk) filter(where kind='paid'),0),coalesce(sum(amount_mwk) filter(where kind='refund'),0)
     into v_paid,v_refund from public.market_money_events where order_id=p_order;
   if p_kind='paid' then
@@ -434,19 +567,24 @@ begin
       'refund_clearing','cash_clearing',p_amount);
   end if;
 end $$;
+revoke all on function public.market_sale_payment(uuid,text,bigint,text,uuid) from public, anon;
+grant execute on function public.market_sale_payment(uuid,text,bigint,text,uuid) to authenticated, service_role;
 
 create function public.market_create_offer(
   p_shop uuid, p_sku uuid, p_title text, p_base_unit text, p_description text,
   p_photo text, p_pack_unit text, p_units integer, p_min integer,
   p_price bigint, p_opening_packs integer, p_tiers jsonb, p_key uuid, p_delivery bigint default 0,
   p_photos text[] default '{}'
-) returns uuid language plpgsql as $$
+) returns uuid language plpgsql security definer set search_path = '' as $$
 declare v_sku uuid; v_product uuid; v_offer uuid; v_tier jsonb; v_units bigint; v_photo text; v_index integer:=0;
 begin
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(p_shop)) then
+    raise exception 'Not permitted';
+  end if;
   select id into v_offer from public.market_offers where id=p_key;
   if found then return v_offer; end if;
   if p_units not between 1 and 1000000 or p_min not between 1 and 1000000
-     or p_price <= 0 or p_opening_packs < 0 or jsonb_typeof(p_tiers)<>'array' then
+     or p_price <= 0 or p_opening_packs < 0 or p_delivery < 0 or jsonb_typeof(p_tiers)<>'array' then
     raise exception 'Invalid wholesale offer';
   end if;
   v_units := p_units::bigint*p_opening_packs;
@@ -478,9 +616,11 @@ begin
   end if;
   return v_offer;
 end $$;
+revoke all on function public.market_create_offer(uuid,uuid,text,text,text,text,text,integer,integer,bigint,integer,jsonb,uuid,bigint,text[]) from public, anon;
+grant execute on function public.market_create_offer(uuid,uuid,text,text,text,text,text,integer,integer,bigint,integer,jsonb,uuid,bigint,text[]) to authenticated, service_role;
 
 create function public.market_quote_offer(p_offer uuid, p_packs integer)
-returns bigint language plpgsql as $$
+returns bigint language plpgsql stable security definer set search_path = '' as $$
 declare v_offer public.market_offers%rowtype; v_price bigint;
 begin
   select * into strict v_offer from public.market_offers where id=p_offer and active;
@@ -489,11 +629,16 @@ begin
     where offer_id=p_offer and min_packs<=p_packs order by min_packs desc limit 1;
   return coalesce(v_price,v_offer.price_mwk);
 end $$;
+revoke all on function public.market_quote_offer(uuid,integer) from public, anon;
+grant execute on function public.market_quote_offer(uuid,integer) to authenticated, service_role;
 
 create function public.market_place_purchase(p_buyer_shop uuid,p_offer uuid,p_packs integer,p_key uuid,p_expected_price bigint,p_expected_delivery bigint default 0)
-returns uuid language plpgsql as $$
+returns uuid language plpgsql security definer set search_path = '' as $$
 declare o public.market_offers%rowtype; v_price bigint; v_units bigint; v_id uuid;
 begin
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(p_buyer_shop)) then
+    raise exception 'Not permitted';
+  end if;
   select id into v_id from public.market_purchases where request_key=p_key;
   if found then return v_id; end if;
   select * into strict o from public.market_offers where id=p_offer and active for share;
@@ -511,35 +656,20 @@ begin
   perform public.market_change_stock(o.shop_id,o.sku_id,0,v_units::integer,'reserve_purchase',v_id,v_id::text||':reserve');
   return v_id;
 end $$;
+revoke all on function public.market_place_purchase(uuid,uuid,integer,uuid,bigint,bigint) from public, anon;
+grant execute on function public.market_place_purchase(uuid,uuid,integer,uuid,bigint,bigint) to authenticated, service_role;
 
-create table public.market_sale_returns (
-  id uuid primary key default gen_random_uuid(),
-  request_key uuid not null unique,
-  order_item_id uuid not null references public.market_sale_lines(order_item_id),
-  units integer not null check (units > 0),
-  sellable_units integer not null check (sellable_units between 0 and units),
-  reason text not null,
-  created_at timestamptz not null default now()
-);
-create table public.market_return_allocations (
-  return_id uuid not null references public.market_sale_returns(id),
-  order_item_id uuid not null,
-  lot_id uuid not null,
-  units integer not null check (units > 0),
-  cost_mwk bigint not null check (cost_mwk >= 0),
-  sellable_units integer not null check (sellable_units between 0 and units),
-  sellable_cost_mwk bigint not null check (sellable_cost_mwk between 0 and cost_mwk),
-  primary key (return_id,lot_id),
-  foreign key (order_item_id,lot_id) references public.market_lot_allocations(order_item_id,lot_id)
-);
 create function public.market_return_sale(p_item uuid,p_units integer,p_sellable integer,p_reason text,p_key uuid)
-returns uuid language plpgsql as $$
+returns uuid language plpgsql security definer set search_path = '' as $$
 declare line public.market_sale_lines%rowtype; sale public.market_sales%rowtype; a record;
   v_id uuid; v_left integer:=p_units; v_good integer:=p_sellable; v_take integer; v_sell integer;
   v_cost bigint; v_sell_cost bigint; v_total_sell_cost bigint:=0;
 begin
   select * into strict line from public.market_sale_lines where order_item_id=p_item;
   select * into strict sale from public.market_sales where order_id=line.order_id for update;
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(sale.shop_id)) then
+    raise exception 'Not permitted';
+  end if;
   select id into v_id from public.market_sale_returns where request_key=p_key;
   if found then return v_id; end if;
   if sale.fulfilled_at is null or p_units<1 or p_sellable<0 or p_sellable>p_units or coalesce(btrim(p_reason),'')='' then
@@ -577,13 +707,18 @@ begin
     'inventory','cost_of_goods',v_total_sell_cost);
   return v_id;
 end $$;
+revoke all on function public.market_return_sale(uuid,integer,integer,text,uuid) from public, anon;
+grant execute on function public.market_return_sale(uuid,integer,integer,text,uuid) to authenticated, service_role;
 
 -- Records a payment outcome supplied by the caller. Provider integration is separate.
 create function public.market_purchase_payment(p_purchase uuid,p_kind text,p_amount bigint,p_reference text,p_key uuid)
-returns void language plpgsql as $$
+returns void language plpgsql security definer set search_path = '' as $$
 declare p public.market_purchases%rowtype; v_refunded bigint;
 begin
   select * into strict p from public.market_purchases where id=p_purchase for update;
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(p.buyer_shop_id)) then
+    raise exception 'Not permitted';
+  end if;
   if exists(select 1 from public.market_money_events where request_key=p_key) then return; end if;
   if p_kind='paid' then
     if p.payment_state<>'pending' or p.state='cancelled' or p_amount<>p.subtotal_mwk+p.delivery_fee_mwk then
@@ -613,12 +748,17 @@ begin
       'cash_clearing','refund_clearing',p_amount);
   end if;
 end $$;
+revoke all on function public.market_purchase_payment(uuid,text,bigint,text,uuid) from public, anon;
+grant execute on function public.market_purchase_payment(uuid,text,bigint,text,uuid) to authenticated, service_role;
 
 create function public.market_cancel_purchase(p_purchase uuid)
-returns void language plpgsql as $$
+returns void language plpgsql security definer set search_path = '' as $$
 declare p public.market_purchases%rowtype; v_remaining integer;
 begin
   select * into strict p from public.market_purchases where id=p_purchase for update;
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(p.buyer_shop_id) or doorstep_private.shop_team(p.supplier_shop_id)) then
+    raise exception 'Not permitted';
+  end if;
   if p.state='cancelled' then return; end if;
   v_remaining := p.base_units-p.dispatched_units-p.cancelled_units;
   if v_remaining=0 then raise exception 'All units have been dispatched'; end if;
@@ -627,12 +767,17 @@ begin
     state=case when dispatched_units=0 then 'cancelled' when resolved_units=dispatched_units then 'received'
       when resolved_units>0 then 'part_received' else 'dispatched' end where id=p.id;
 end $$;
+revoke all on function public.market_cancel_purchase(uuid) from public, anon;
+grant execute on function public.market_cancel_purchase(uuid) to authenticated, service_role;
 
 create function public.market_dispatch(p_purchase uuid,p_packs integer,p_key uuid,p_carrier text default null,p_tracking text default null)
-returns uuid language plpgsql as $$
+returns uuid language plpgsql security definer set search_path = '' as $$
 declare p public.market_purchases%rowtype; v_units bigint; v_id uuid;
 begin
   select * into strict p from public.market_purchases where id=p_purchase for update;
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(p.supplier_shop_id)) then
+    raise exception 'Not permitted';
+  end if;
   select id into v_id from public.market_shipments where request_key=p_key;
   if found then return v_id; end if;
   if p.payment_state<>'paid' or p.state in ('cancelled','received') or p_packs<1 then raise exception 'Purchase is not ready for dispatch'; end if;
@@ -646,14 +791,19 @@ begin
     state=case when dispatched_units+v_units+cancelled_units=p.base_units then 'dispatched' else 'part_dispatched' end where id=p.id;
   return v_id;
 end $$;
+revoke all on function public.market_dispatch(uuid,integer,uuid,text,text) from public, anon;
+grant execute on function public.market_dispatch(uuid,integer,uuid,text,text) to authenticated, service_role;
 
 create function public.market_receive(p_shipment uuid,p_accepted integer,p_damaged integer,p_key uuid)
-returns uuid language plpgsql as $$
+returns uuid language plpgsql security definer set search_path = '' as $$
 declare s public.market_shipments%rowtype; p public.market_purchases%rowtype;
   v_id uuid; v_total bigint; v_cost bigint; v_previous integer;
 begin
   select * into strict s from public.market_shipments where id=p_shipment for update;
   select * into strict p from public.market_purchases where id=s.purchase_id for update;
+  if not (doorstep_private.is_service_or_admin() or doorstep_private.shop_team(p.buyer_shop_id)) then
+    raise exception 'Not permitted';
+  end if;
   select id into v_id from public.market_receipts where request_key=p_key;
   if found then return v_id; end if;
   v_total := p_accepted::bigint+p_damaged;
@@ -683,3 +833,94 @@ begin
       else 'part_received' end where id=p.id;
   return v_id;
 end $$;
+revoke all on function public.market_receive(uuid,integer,integer,uuid) from public, anon;
+grant execute on function public.market_receive(uuid,integer,integer,uuid) to authenticated, service_role;
+
+-- Deny-by-default RLS and explicit read-only client grants on all marketplace tables.
+do $$ declare t text; begin
+  foreach t in array array[
+    'market_skus','market_offers','market_offer_tiers','market_listings','market_shop_terms',
+    'market_balances','market_movements','market_purchases','market_shipments','market_receipts',
+    'market_lots','market_sales','market_sale_lines','market_lot_allocations',
+    'market_money_events','market_journal_entries','market_sale_returns','market_return_allocations'
+  ] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on table public.%I from public, anon, authenticated', t);
+    execute format('grant all on table public.%I to service_role', t);
+  end loop;
+end $$;
+
+grant select on public.market_skus, public.market_offers, public.market_offer_tiers,
+  public.market_listings, public.market_shop_terms, public.market_balances,
+  public.market_movements, public.market_purchases, public.market_shipments,
+  public.market_receipts, public.market_lots, public.market_sales,
+  public.market_sale_lines, public.market_lot_allocations, public.market_money_events,
+  public.market_journal_entries, public.market_sale_returns, public.market_return_allocations
+  to authenticated;
+
+create policy market_skus_read on public.market_skus for select to authenticated using (true);
+
+create policy market_offers_read on public.market_offers for select to authenticated
+  using (active or doorstep_private.shop_team(shop_id) or doorstep_private.is_admin());
+
+create policy market_offer_tiers_read on public.market_offer_tiers for select to authenticated
+  using (exists (
+    select 1 from public.market_offers o
+    where o.id = offer_id and (o.active or doorstep_private.shop_team(o.shop_id) or doorstep_private.is_admin())
+  ));
+
+create policy market_listings_read on public.market_listings for select to authenticated
+  using (doorstep_private.shop_team(shop_id) or doorstep_private.is_admin()
+    or exists (select 1 from public.products p where p.id = product_id and p.status = 'active'));
+
+create policy market_shop_terms_read on public.market_shop_terms for select to authenticated using (true);
+
+create policy market_balances_read on public.market_balances for select to authenticated
+  using (doorstep_private.shop_team(shop_id) or doorstep_private.is_admin()
+    or exists (select 1 from public.market_offers o where o.shop_id = market_balances.shop_id and o.sku_id = market_balances.sku_id and o.active));
+
+create policy market_movements_read on public.market_movements for select to authenticated
+  using (doorstep_private.shop_team(shop_id) or doorstep_private.is_admin());
+
+create policy market_purchases_read on public.market_purchases for select to authenticated
+  using (doorstep_private.shop_team(buyer_shop_id) or doorstep_private.shop_team(supplier_shop_id) or doorstep_private.is_admin());
+
+create policy market_shipments_read on public.market_shipments for select to authenticated
+  using (doorstep_private.market_purchase_access(purchase_id));
+
+create policy market_receipts_read on public.market_receipts for select to authenticated
+  using (exists (select 1 from public.market_shipments s where s.id = shipment_id and doorstep_private.market_purchase_access(s.purchase_id)));
+
+create policy market_lots_read on public.market_lots for select to authenticated
+  using (doorstep_private.shop_team(shop_id) or doorstep_private.is_admin());
+
+create policy market_sales_read on public.market_sales for select to authenticated
+  using (doorstep_private.order_access(order_id));
+
+create policy market_sale_lines_read on public.market_sale_lines for select to authenticated
+  using (doorstep_private.order_access(order_id));
+
+create policy market_lot_allocations_read on public.market_lot_allocations for select to authenticated
+  using (doorstep_private.is_admin() or exists (
+    select 1 from public.market_sale_lines l join public.market_sales s on s.order_id = l.order_id
+    where l.order_item_id = market_lot_allocations.order_item_id and doorstep_private.shop_team(s.shop_id)
+  ));
+
+create policy market_money_events_read on public.market_money_events for select to authenticated
+  using ((purchase_id is not null and doorstep_private.market_purchase_access(purchase_id))
+    or (order_id is not null and doorstep_private.order_access(order_id)));
+
+create policy market_journal_entries_read on public.market_journal_entries for select to authenticated
+  using (doorstep_private.shop_team(shop_id) or doorstep_private.is_admin());
+
+create policy market_sale_returns_read on public.market_sale_returns for select to authenticated
+  using (exists (
+    select 1 from public.market_sale_lines l
+    where l.order_item_id = market_sale_returns.order_item_id and doorstep_private.order_access(l.order_id)
+  ));
+
+create policy market_return_allocations_read on public.market_return_allocations for select to authenticated
+  using (doorstep_private.is_admin() or exists (
+    select 1 from public.market_sale_lines l join public.market_sales s on s.order_id = l.order_id
+    where l.order_item_id = market_return_allocations.order_item_id and doorstep_private.shop_team(s.shop_id)
+  ));

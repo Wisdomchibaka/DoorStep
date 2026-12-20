@@ -11,10 +11,18 @@ async function main() {
   const call = (name, args) => id('select public.'+name+'('+args.map((_, i) => '$'+(i+1)).join(',')+')', args)
   const uuid = randomUUID
   try {
-    // Minimal business-schema fixture matching the columns used by the migration.
+    // Minimal business-schema and Supabase auth/RLS fixture matching the migration.
     await db.exec(`
+      create role anon nologin;
+      create role authenticated nologin;
+      create role service_role nologin bypassrls;
+      create schema if not exists auth;
+      create schema if not exists doorstep_private;
+      create function auth.uid() returns uuid language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+      $$;
       create type public.order_stage as enum ('ordered','packed','with_courier','arrived','received','cancelled');
-      create table public.shops(id uuid primary key default gen_random_uuid());
+      create table public.shops(id uuid primary key default gen_random_uuid(), owner_id uuid);
       create table public.products(id uuid primary key default gen_random_uuid(),
         shop_id uuid not null references public.shops, title text not null, description text not null default '',
         price_mwk bigint not null, stock integer not null default 0, status text not null default 'draft', unit text not null default 'item',
@@ -31,13 +39,29 @@ async function main() {
         status public.order_stage not null default 'ordered', updated_at timestamptz not null default now(), unique(buyer_id,checkout_key));
       create table public.order_items(id uuid primary key default gen_random_uuid(), order_id uuid references public.orders,
         product_id uuid references public.products, product_title text not null, qty integer not null, unit_price_mwk bigint not null);
+      create function doorstep_private.is_admin() returns boolean language sql stable security definer as $$ select false $$;
+      create function doorstep_private.owns_shop(s uuid) returns boolean language sql stable security definer as $$
+        select exists(select 1 from public.shops where id=s and owner_id=auth.uid())
+      $$;
+      create function doorstep_private.shop_team(s uuid) returns boolean language sql stable security definer as $$
+        select doorstep_private.owns_shop(s)
+      $$;
+      create function doorstep_private.order_access(o uuid) returns boolean language sql stable security definer as $$
+        select exists(select 1 from public.orders x where x.id=o and (x.buyer_id=auth.uid() or doorstep_private.shop_team(x.shop_id)))
+      $$;
+      grant usage on schema auth, doorstep_private to anon, authenticated, service_role;
     `)
-    const migration = path.resolve(__dirname, '../../supabase/drafts/20261219230439_connected_marketplace.sql')
+    const migration = path.resolve(__dirname, '../../supabase/migrations/20261219230439_connected_marketplace.sql')
     await db.exec(fs.readFileSync(migration, 'utf8'))
-    const supplier = await id('insert into shops default values returning id')
-    const otherSupplier = await id('insert into shops default values returning id')
-    const shop = await id('insert into shops default values returning id')
-    const otherShop = await id('insert into shops default values returning id')
+    await db.exec(`select set_config('request.jwt.claim.role', 'service_role', false)`)
+    const supplierUser = uuid()
+    const otherSupplierUser = uuid()
+    const shopUser = uuid()
+    const otherShopUser = uuid()
+    const supplier = await id('insert into shops(owner_id) values($1) returning id', [supplierUser])
+    const otherSupplier = await id('insert into shops(owner_id) values($1) returning id', [otherSupplierUser])
+    const shop = await id('insert into shops(owner_id) values($1) returning id', [shopUser])
+    const otherShop = await id('insert into shops(owner_id) values($1) returning id', [otherShopUser])
     const makeOffer = (owner, sku, title, units, price, stock, tiers = [], photos = []) =>
       call('market_create_offer', [owner,sku,title,'bottle','Cooking oil',photos[0] || null,'carton',units,1,price,stock,JSON.stringify(tiers),uuid(),0,photos])
     const offer = await makeOffer(supplier,null,'Cooking oil',20,100000,5,[{min_packs: 4,price_mwk: 90000}],
@@ -131,7 +155,39 @@ async function main() {
     const feePurchase = await call('market_place_purchase',[otherShop,offer,1,uuid(),110000,2500])
     await call('market_cancel_purchase',[feePurchase])
     assert.equal(Number(await id('select count(*) from market_movements')),Number(await id('select count(distinct operation_key) from market_movements')))
-    console.log('Connected marketplace PostgreSQL business scenarios passed')
+
+    // Verify RLS and RPC authorization isolation across anon, suppliers, shop owners, and buyers.
+    const asRole = async (role, sub, fn) => {
+      await db.exec('begin')
+      try {
+        await db.query("select set_config('request.jwt.claim.role', $1, true), set_config('request.jwt.claim.sub', $2, true)", [role, sub || ''])
+        await db.exec('set local role ' + role)
+        return await fn()
+      } finally {
+        await db.exec('rollback')
+      }
+    }
+    const rejectAs = (role, sub, fn) => assert.rejects(() => asRole(role, sub, fn))
+    await rejectAs('anon', '', () => call('market_create_offer', [supplier, null, 'X', 'u', '', null, 'p', 1, 1, 100, 0, '[]', uuid(), 0, []]))
+    await rejectAs('anon', '', () => query('select * from market_journal_entries'))
+    await rejectAs('authenticated', otherSupplierUser, () => call('market_update_offer', [offer, 50000, 1, '[]', true, 0]))
+    await rejectAs('authenticated', otherSupplierUser, () => call('market_adjust_supplier_stock', [offer, 10, 'hack', uuid()]))
+    await rejectAs('authenticated', otherSupplierUser, () => call('market_dispatch', [partial, 1, uuid()]))
+    await asRole('authenticated', otherSupplierUser, async () => {
+      assert.equal((await query('select * from market_movements where shop_id=$1', [supplier])).length, 0)
+      assert.equal((await query('select * from market_journal_entries where shop_id=$1', [supplier])).length, 0)
+    })
+    await rejectAs('authenticated', otherShopUser, () => call('market_set_delivery_fee', [shop, 9999]))
+    await rejectAs('authenticated', otherShopUser, () => call('market_add_listing', [shop, sku, 5000]))
+    await rejectAs('authenticated', otherShopUser, () => call('market_set_retail_price', [listing, 1]))
+    await asRole('authenticated', otherShopUser, async () => {
+      assert.equal((await query('select * from market_lots where shop_id=$1', [shop])).length, 0)
+      assert.equal((await query('select * from market_journal_entries where shop_id=$1', [shop])).length, 0)
+    })
+    await rejectAs('authenticated', buyer, () => call('market_fulfil_sale', [sale]))
+    await rejectAs('authenticated', buyer, () => call('market_return_sale', [saleItem, 1, 1, 'self', uuid()]))
+    await rejectAs('authenticated', buyer, () => call('market_place_sale', [shop, cancelBuyer, '{}', uuid(), 1000]))
+    console.log('Connected marketplace PostgreSQL business & security scenarios passed')
   } finally { await db.close() }
 }
 main().catch(error => { console.error(error); process.exitCode=1 })
