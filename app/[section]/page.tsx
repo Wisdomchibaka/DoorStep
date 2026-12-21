@@ -9,6 +9,7 @@ import { ProductWizard } from '@/components/ProductWizard'
 import { ShopWizard } from '@/components/ShopWizard'
 import { randomUUID } from 'node:crypto'
 import { whatsappDigits } from '@/lib/whatsapp'
+import { createClient } from '@/lib/supabase/server'
 
 type Props = { params: Promise<{ section: string }>, searchParams: Promise<Record<string,string | undefined>> }
 const categories = [['Crafts','crafts'],['Fashion','fashion'],['Fresh Food','food'],['Electronics','electronics']]
@@ -20,8 +21,10 @@ export default async function Section({ params, searchParams }: Props) {
   let full = false
   if (section === 'shop' || section === 'search') {
     const term = (q.q || '').trim()
-    const { products: filtered, error } = await catalog({ query: section === 'search' ? term : undefined, category: q.category })
-    const db = (await currentUser()).db
+    const [{ products: filtered, error }, db] = await Promise.all([
+      catalog({ query: section === 'search' ? term : undefined, category: q.category }),
+      createClient()
+    ])
     let shopQuery = db.from('shop_storefront').select('id,name,location,logo_url,story,cover_url,tagline,shop_type,whatsapp').order('created_at',{ascending:false}).limit(100)
     if (term) shopQuery = shopQuery.ilike('name','%'+likeText(term)+'%')
     const { data: shops, error: shopsError } = await shopQuery
@@ -174,3 +177,4 @@ export default async function Section({ params, searchParams }: Props) {
   } else notFound()
   return <Frame full={full}>{content}</Frame>
 }
+
