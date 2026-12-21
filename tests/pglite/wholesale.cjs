@@ -25,10 +25,17 @@ async function main() {
     `)
     const directory = path.resolve('supabase/migrations')
     for (const file of fs.readdirSync(directory).filter(name => name.endsWith('.sql')).sort()) {
+      console.log(`Applying ${file}`)
       await db.exec(fs.readFileSync(path.join(directory,file),'utf8'))
     }
+    console.log('Running wholesale resale tests')
     await db.exec(fs.readFileSync('supabase/tests/wholesale_reselling.sql','utf8'))
+    const stageD = fs.readFileSync('supabase/tests/stage_d_connected_catalog.sql','utf8')
+    const policyChecks = stageD.indexOf('set local role authenticated;')
+    await db.exec(stageD.slice(0,policyChecks))
+    console.log('Running Stage D visibility tests')
+    await db.exec(stageD.slice(policyChecks))
     console.log('Wholesale and resale flow passed')
   } finally { await db.close() }
 }
-main().catch(error => { console.error(error.message); process.exitCode = 1 })
+main().catch(error => { console.error(error); process.exitCode = 1 })

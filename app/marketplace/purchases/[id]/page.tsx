@@ -6,6 +6,7 @@ import { MarketFields } from '@/components/MarketFields'
 import { marketAction } from '@/app/marketplace/actions'
 import { marketContext, checked } from '@/lib/marketplace/page-data'
 import { marketplaceTestPayments } from '@/lib/marketplace/config'
+import { paychanguConfigured } from '@/lib/marketplace/paychangu'
 
 export const dynamic = 'force-dynamic'
 export default async function PurchaseDetail({ params, searchParams }: {
@@ -45,6 +46,12 @@ export default async function PurchaseDetail({ params, searchParams }: {
       <strong>Total {money(total)}</strong><p>Fulfilment {purchase.state.replaceAll('_',' ')} · Payment {purchase.payment_state}</p>
       <p>Dispatched {purchase.dispatched_units} · Resolved {purchase.resolved_units} · Cancelled {purchase.cancelled_units}</p>
     </section>
+    {paychanguConfigured() && buying && purchase.payment_state === 'pending' && purchase.state !== 'cancelled' && <section className="card form"><h2>Pay with PayChangu</h2>
+      <p className="muted">Complete your wholesale payment via PayChangu mobile money or card.</p>
+      <form action={marketAction}><MarketFields action="paychanguPurchase" fields={{purchase:id}}/>
+        <button className="primary">Pay {money(total)} with PayChangu</button>
+      </form>
+    </section>}
     {marketplaceTestPayments() && buying && <section className="card form"><h2>Development payment simulation</h2>
       <p className="muted">These actions record test outcomes only. No money is transferred.</p>
       {purchase.payment_state === 'pending' && purchase.state !== 'cancelled' &&

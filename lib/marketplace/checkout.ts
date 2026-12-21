@@ -6,14 +6,12 @@ export async function placeMarketplaceSale(
   address: string, key: string, expectedTotal: number
 ) {
   if (!marketplaceEnabled()) return false
-  const { data: cart, error: cartError } = await db.from('cart_items').select('product_id').eq('user_id',buyer)
+  const { data: cart, error: cartError } = await db.from('cart_items').select('market_listing_id').eq('user_id',buyer)
   if (cartError) throw cartError
-  const ids = (cart || []).map(row => row.product_id)
-  if (!ids.length) return false
-  const { data: products, error: productError } = await db.from('products').select('id').eq('shop_id',shop).in('id',ids)
-  if (productError) throw productError
-  if (!products?.length) return false
-  const { data: listings, error } = await db.from('market_listings').select('product_id').in('product_id',products.map(row => row.id))
+  const listingIds = (cart || []).flatMap(row => row.market_listing_id ? [row.market_listing_id] : [])
+  if (!listingIds.length) return false
+  const { data: listings, error } = await db.from('market_listings').select('listing_id')
+    .eq('shop_id',shop).in('listing_id',listingIds)
   if (error) throw error
   if (!listings?.length) return false
   if (!Number.isSafeInteger(expectedTotal) || expectedTotal < 1) throw new Error('Review the current checkout total.')

@@ -5,6 +5,7 @@ import { MarketFields } from './MarketFields'
 import { marketAction } from '@/app/marketplace/actions'
 import { currentUser } from '@/lib/data'
 import { marketplaceTestPayments } from '@/lib/marketplace/config'
+import { paychanguConfigured } from '@/lib/marketplace/paychangu'
 
 type Item = { id: string; product_title: string; qty: number; unit_price_mwk: number }
 export async function MarketSaleDetail({ id, status, total, fee, payment, items, seller, buyer, error }: {
@@ -35,6 +36,12 @@ export async function MarketSaleDetail({ id, status, total, fee, payment, items,
     {((seller && status === 'with_courier') || (buyer && status === 'arrived')) &&
       <form action={marketAction}><MarketFields action="advanceSale" fields={{order:id,stage:status === 'with_courier' ? 'arrived' : 'received'}}/>
         <button className="primary">{status === 'with_courier' ? 'Mark arrived' : 'Confirm delivery'}</button></form>}
+    {paychanguConfigured() && buyer && !paid && !sale?.cancelled_at && <section className="card form"><h2>Pay with PayChangu</h2>
+      <p className="muted">Pay securely via PayChangu mobile money or card.</p>
+      <form action={marketAction}><MarketFields action="paychanguSale" fields={{order:id}}/>
+        <button className="primary">Pay {money(total)} with PayChangu</button>
+      </form>
+    </section>}
     {marketplaceTestPayments() && <section className="card form"><h2>Development payment simulation</h2>
       <p className="muted">These actions record test outcomes only. No money is transferred.</p>
       {!paid && !sale?.cancelled_at && <form action={marketAction} className="row wrap">

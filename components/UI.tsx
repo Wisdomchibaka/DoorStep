@@ -24,8 +24,9 @@ export function Photo({ src, label }: { src?: string | null, label: string }) {
   return safe ? <img className="photo" src={src!} alt={label}/> :
     <div className="placeholder" aria-label={label}><span>▧</span></div>
 }
-export function ProductTile({ product }: { product: { id: string, title: string, price_mwk: number, photo?: string | null, min_order_qty?: number, unit?: string } }) {
-  return <Link className="product-tile" href={'/products/'+product.id}>
+export function ProductTile({ product }: { product: { id: string, title: string, price_mwk: number, photo?: string | null, min_order_qty?: number, unit?: string, listing_id?: string } }) {
+  const href = product.listing_id ? '/products/'+product.id+'?listing='+product.listing_id : '/products/'+product.id
+  return <Link className="product-tile" href={href}>
     <Photo src={product.photo} label={product.title}/>
     <div className="tile-copy"><strong>{product.title}</strong><b className="price">{money(product.price_mwk)}{product.min_order_qty && product.min_order_qty > 1 ? ` · min ${product.min_order_qty} ${product.unit || 'items'}` : ''}</b></div>
   </Link>

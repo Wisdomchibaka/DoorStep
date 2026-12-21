@@ -13,13 +13,13 @@ type Offer = Id & {
   units_per_pack: number; min_packs: number; price_mwk: number; delivery_fee_mwk: number; active: boolean
 }
 export type MarketTables = {
-  market_skus: Table<Id & { title: string; base_unit: string; description: string; photo_url: string | null; photo_urls: string[]; created_at: string }>
+  market_skus: Table<Id & { title: string; base_unit: string; description: string; photo_url: string | null; photo_urls: string[]; product_id: string | null; created_at: string }>
   market_offers: Table<Offer>
   market_offer_tiers: Table<{ offer_id: string; min_packs: number; price_mwk: number }>
-  market_listings: Table<{ product_id: string; shop_id: string; sku_id: string }>
+  market_listings: Table<{ listing_id: string; product_id: string; shop_id: string; sku_id: string; retail_price_mwk: number; retail_description: string; active: boolean }>
   market_shop_terms: Table<{ shop_id: string; retail_delivery_fee_mwk: number }>
-  market_balances: Table<{ shop_id: string; sku_id: string; on_hand: number; reserved: number }>
-  market_movements: Table<Id & { shop_id: string; sku_id: string; on_hand_delta: number; reserved_delta: number; kind: string; reference_id: string; operation_key: string; created_at: string }>
+  market_balances: Table<{ shop_id: string; sku_id: string; product_id: string | null; on_hand: number; reserved: number }>
+  market_movements: Table<Id & { shop_id: string; sku_id: string; product_id: string | null; actor_id: string | null; reason: string; on_hand_delta: number; reserved_delta: number; kind: string; reference_id: string; operation_key: string; created_at: string }>
   market_purchases: Table<Id & {
     request_key: string; buyer_shop_id: string; supplier_shop_id: string; offer_id: string; sku_id: string
     packs: number; units_per_pack: number; base_units: number; pack_price_mwk: number; subtotal_mwk: number
@@ -28,9 +28,9 @@ export type MarketTables = {
   }>
   market_shipments: Table<Id & { purchase_id: string; request_key: string; units: number; resolved_units: number; carrier: string | null; tracking_reference: string | null; created_at: string }>
   market_receipts: Table<Id & { shipment_id: string; request_key: string; accepted_units: number; damaged_units: number; created_at: string }>
-  market_lots: Table<Id & { receipt_id: string; shop_id: string; sku_id: string; original_units: number; remaining_units: number; original_cost_mwk: number; remaining_cost_mwk: number; created_at: string }>
+  market_lots: Table<Id & { receipt_id: string; shop_id: string; sku_id: string; product_id: string | null; original_units: number; remaining_units: number; original_cost_mwk: number; remaining_cost_mwk: number; created_at: string }>
   market_sales: Table<{ order_id: string; shop_id: string; fulfilled_at: string | null; cancelled_at: string | null; carrier: string | null; tracking_reference: string | null }>
-  market_sale_lines: Table<{ order_item_id: string; order_id: string; sku_id: string; units: number }>
+  market_sale_lines: Table<{ order_item_id: string; order_id: string; sku_id: string; units: number; listing_id: string | null }>
   market_lot_allocations: Table<{ order_item_id: string; lot_id: string; units: number; cost_mwk: number }>
   market_money_events: Table<Id & { purchase_id: string | null; order_id: string | null; request_key: string; kind: string; amount_mwk: number; reference: string; created_at: string }>
   market_sale_returns: Table<Id & { request_key: string; order_item_id: string; units: number; sellable_units: number; reason: string; created_at: string }>

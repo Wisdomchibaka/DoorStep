@@ -9,10 +9,10 @@ begin
   (supplier_user,supplier_user::text||'@example.invalid','{}'),
   (reseller_user,reseller_user::text||'@example.invalid','{}'),
   (buyer,buyer::text||'@example.invalid','{}');
- insert into public.shops(owner_id,name,slug,location,shop_type,status)
-  values(supplier_user,'Test supplier','supplier-'||supplier_user,'Lilongwe','wholesale','published') returning id into supplier_shop;
- insert into public.shops(owner_id,name,slug,location,shop_type,status)
-  values(reseller_user,'Test retailer','retailer-'||reseller_user,'Blantyre','retail','published') returning id into retail_shop;
+ insert into public.shops(owner_id,name,slug,location,shop_type,status,approval_status)
+  values(supplier_user,'Test supplier','supplier-'||supplier_user,'Lilongwe','wholesale','published','approved') returning id into supplier_shop;
+ insert into public.shops(owner_id,name,slug,location,shop_type,status,approval_status)
+  values(reseller_user,'Test retailer','retailer-'||reseller_user,'Blantyre','retail','published','approved') returning id into retail_shop;
  insert into public.products(shop_id,title,price_mwk,stock,status,unit,min_order_qty,allow_resale,min_resale_price_mwk)
   values(supplier_shop,'Maize',100,50,'active','bag',5,true,120) returning id into source;
  insert into public.product_price_tiers(product_id,min_qty,price_mwk) values(source,10,90);

@@ -121,6 +121,10 @@ export async function marketAction(form: FormData) {
           p_reference:'Development simulation',p_key:identifier(form,'key')})
       } else result = await db.rpc('market_return_sale',{p_item:identifier(form,'item'),p_units:integer(form,'units',1),
         p_sellable:integer(form,'sellable'),p_reason:text(form,'reason'),p_key:identifier(form,'key')})
+    } else if (action === 'paychanguPurchase' || action === 'paychanguSale') {
+      // Stage D uses local mock payments only. This branch remains explicitly
+      // disabled even if an unrelated integration secret is present.
+      throw new Error('External payment provider calls are disabled for Stage D.')
     } else throw new Error('Unknown marketplace action.')
     if (result?.error) throw result.error
   } catch (error) {

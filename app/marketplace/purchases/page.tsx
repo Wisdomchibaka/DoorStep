@@ -2,9 +2,11 @@ import Link from 'next/link'
 import { Frame } from '@/components/Frame'
 import { Empty, Heading, money } from '@/components/UI'
 import { marketContext, checked } from '@/lib/marketplace/page-data'
+import { notFound } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
 export default async function WholesaleOrders() {
+  notFound()
   const { db, shops } = await marketContext()
   const ids = shops.map(shop => shop.id)
   const [bought,sold] = ids.length ? await Promise.all([

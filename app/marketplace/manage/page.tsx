@@ -5,9 +5,11 @@ import { PhotoInput } from '@/components/PhotoInput'
 import { MarketFields } from '@/components/MarketFields'
 import { marketAction } from '@/app/marketplace/actions'
 import { marketContext, checked } from '@/lib/marketplace/page-data'
+import { notFound } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
 export default async function ManageWholesale({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  notFound()
   const { db, shops } = await marketContext()
   const { error } = await searchParams
   const wholesalers = shops.filter(shop => shop.shop_type === 'wholesale')

@@ -4,9 +4,11 @@ import { Empty, Heading, money } from '@/components/UI'
 import { MarketFields } from '@/components/MarketFields'
 import { marketAction } from '@/app/marketplace/actions'
 import { marketContext, checked } from '@/lib/marketplace/page-data'
+import { notFound } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
 export default async function ShopStock({ searchParams }: { searchParams: Promise<{ shop?: string; error?: string }> }) {
+  notFound()
   const { db, shops } = await marketContext()
   const params = await searchParams
   const retail = shops.filter(shop => shop.shop_type === 'retail')
@@ -14,7 +16,7 @@ export default async function ShopStock({ searchParams }: { searchParams: Promis
   const [skuResult,balanceResult,listingResult,lotResult,termsResult,movementResult] = await Promise.all([
     db.from('market_skus').select('*'),
     db.from('market_balances').select('*').eq('shop_id',shop?.id || '00000000-0000-0000-0000-000000000000'),
-    db.from('market_listings').select('*').eq('shop_id',shop?.id || '00000000-0000-0000-0000-000000000000'),
+    db.from('market_listings').select('listing_id,product_id,shop_id,sku_id,retail_price_mwk,retail_description,active').eq('shop_id',shop?.id || '00000000-0000-0000-0000-000000000000'),
     db.from('market_lots').select('*').eq('shop_id',shop?.id || '00000000-0000-0000-0000-000000000000'),
     db.from('market_shop_terms').select('*').eq('shop_id',shop?.id || '00000000-0000-0000-0000-000000000000').maybeSingle(),
     db.from('market_movements').select('*').eq('shop_id',shop?.id || '00000000-0000-0000-0000-000000000000').order('created_at',{ascending:false}).limit(100)
@@ -44,9 +46,9 @@ export default async function ShopStock({ searchParams }: { searchParams: Promis
           return <article className="card form" key={balance.sku_id}><h3>{sku?.title || 'Product'}</h3>
             <p>On hand {balance.on_hand} · Reserved {balance.reserved} · Available {balance.on_hand-balance.reserved} {sku?.base_unit}</p>
             <small>Remaining receipt cost {money(cost)}</small>
-            {product ? <form action={marketAction} className="form"><MarketFields action="retailPrice" fields={{product:product.id}}/>
-              <label>Retail price per {sku?.base_unit || 'unit'} (MWK)<input name="price" type="number" min="1" defaultValue={product.price_mwk} required/></label>
-              <div className="row wrap"><button className="primary">Save retail price</button><Link className="secondary" href={'/products/'+product.id}>View listing</Link></div>
+            {product && listing ? <form action={marketAction} className="form"><MarketFields action="retailPrice" fields={{product:listing.listing_id}}/>
+              <label>Retail price per {sku?.base_unit || 'unit'} (MWK)<input name="price" type="number" min="1" defaultValue={listing.retail_price_mwk} required/></label>
+              <div className="row wrap"><button className="primary">Save retail price</button><Link className="secondary" href={'/products/'+product.id+'?listing='+listing.listing_id}>View listing</Link></div>
             </form> : balance.on_hand>0 && <form action={marketAction} className="form">
               <MarketFields action="addListing" fields={{shop:shop.id,sku:balance.sku_id}}/>
               <label>Retail price per {sku?.base_unit || 'unit'} (MWK)<input name="price" type="number" min="1" required/></label>

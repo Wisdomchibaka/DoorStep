@@ -13,16 +13,17 @@ export async function OrderDetail({ id, error }: { id: string, error?: string })
   if (!user) redirect('/auth')
   const { data: order } = await db.from('orders').select('*').eq('id',id).maybeSingle()
   if (!order) notFound()
-  const [{ data: items },{ data: shipment },{ data: shop },{ data: staff },{ data: profile }] = await Promise.all([
+  const [{ data: items },{ data: shipment },{ data: shop },{ data: privateShop },{ data: staff },{ data: profile }] = await Promise.all([
     db.from('order_items').select('*').eq('order_id',id),
     db.from('shipments').select('*').eq('order_id',id).maybeSingle(),
-    db.from('shops').select('owner_id,name').eq('id',order.shop_id).maybeSingle(),
+    db.from('shop_storefront').select('name').eq('id',order.shop_id).maybeSingle(),
+    db.from('shop_owner_details').select('owner_id').eq('id',order.shop_id).maybeSingle(),
     db.from('shop_staff').select('user_id').eq('shop_id',order.shop_id).eq('user_id',user.id).maybeSingle(),
     db.from('profiles').select('is_admin').eq('id',user.id).maybeSingle()
   ])
   const { data: events } = shipment ? await db.from('shipment_events').select('id,action,created_at').eq('shipment_id',shipment.id).order('created_at') : { data: [] }
   const signed = shipment ? await db.storage.from('receipts').createSignedUrl(shipment.receipt_path,60) : null
-  const seller = shop?.owner_id === user.id || !!staff
+  const seller = privateShop?.owner_id === user.id || !!staff
   if (marketplaceEnabled()) {
     const { data: managed, error: marketError } = await db.from('market_sales').select('order_id').eq('order_id',id).maybeSingle()
     if (marketError) throw new Error('Could not load marketplace order details.')

@@ -40,6 +40,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          market_listing_id: string | null
           product_id: string
           qty: number
           updated_at: string
@@ -50,6 +51,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          market_listing_id?: string | null
           product_id: string
           qty: number
           updated_at?: string
@@ -59,6 +61,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          market_listing_id?: string | null
           product_id?: string
           qty?: number
           updated_at?: string
@@ -1149,6 +1152,9 @@ export type Database = {
           needed_at: string
           offer_price_mwk: number
           origin: string
+          passengers: number
+          proposed_price_mwk: number | null
+          accepted_offer_id: string | null
           request_type: Database["public"]["Enums"]["request_type"]
           status: Database["public"]["Enums"]["request_status"]
           updated_at: string
@@ -1163,6 +1169,9 @@ export type Database = {
           needed_at: string
           offer_price_mwk: number
           origin: string
+          passengers?: number
+          proposed_price_mwk?: number | null
+          accepted_offer_id?: string | null
           request_type: Database["public"]["Enums"]["request_type"]
           status?: Database["public"]["Enums"]["request_status"]
           updated_at?: string
@@ -1176,6 +1185,9 @@ export type Database = {
           needed_at?: string
           offer_price_mwk?: number
           origin?: string
+          passengers?: number
+          proposed_price_mwk?: number | null
+          accepted_offer_id?: string | null
           request_type?: Database["public"]["Enums"]["request_type"]
           status?: Database["public"]["Enums"]["request_status"]
           updated_at?: string
@@ -1190,6 +1202,49 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      ride_offers: {
+        Row: {
+          amount_mwk: number
+          created_at: string
+          id: string
+          message: string
+          parent_offer_id: string | null
+          provider_id: string
+          request_id: string
+          status: "proposed" | "countered" | "accepted" | "rejected" | "cancelled" | "expired"
+          updated_at: string
+          vehicle_id: string
+          vehicle_type: Database["public"]["Enums"]["vehicle_type"]
+        }
+        Insert: {
+          amount_mwk: number
+          created_at?: string
+          id?: string
+          message?: string
+          parent_offer_id?: string | null
+          provider_id: string
+          request_id: string
+          status?: "proposed" | "countered" | "accepted" | "rejected" | "cancelled" | "expired"
+          updated_at?: string
+          vehicle_id: string
+          vehicle_type: Database["public"]["Enums"]["vehicle_type"]
+        }
+        Update: {
+          amount_mwk?: number
+          created_at?: string
+          id?: string
+          message?: string
+          parent_offer_id?: string | null
+          provider_id?: string
+          request_id?: string
+          status?: "proposed" | "countered" | "accepted" | "rejected" | "cancelled" | "expired"
+          updated_at?: string
+          vehicle_id?: string
+          vehicle_type?: Database["public"]["Enums"]["vehicle_type"]
+        }
+        Relationships: []
+        ComputedFields: never
       }
       reviews: {
         Row: {
@@ -1863,6 +1918,18 @@ export type Database = {
       }
     }
     Functions: {
+      offer_ride: {
+        Args: { p_request: string; p_vehicle: string; p_amount: number; p_message?: string }
+        Returns: string
+      }
+      accept_ride_offer: {
+        Args: { p_offer: string }
+        Returns: string
+      }
+      counter_ride_offer: {
+        Args: { p_offer: string; p_amount: number; p_message?: string }
+        Returns: string
+      }
       accept_request: {
         Args: { p_request: string; p_vehicle: string }
         Returns: string

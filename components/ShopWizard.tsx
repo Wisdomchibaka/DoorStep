@@ -6,6 +6,8 @@ import { PhotoInput } from '@/components/PhotoInput'
 
 export type ShopDraft = {
   id?: string
+  status?: string
+  approval_status?: 'pending' | 'approved' | 'rejected'
   name?: string
   location?: string
   story?: string
@@ -86,7 +88,6 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
     <section hidden={step !== 0}>
       <h2>Shop basics</h2>
       <label>Shop name<input name="name" defaultValue={initial?.name || ''} maxLength={120} autoComplete="organization"/></label>
-      <label>Shop type<select name="shop_type" defaultValue={initial?.shop_type || 'retail'}><option value="retail">Retail</option><option value="wholesale">Wholesale</option></select></label>
       <label>Location<input name="location" defaultValue={initial?.location || ''} maxLength={160} placeholder="Area, town or market"/></label>
       <label>Tagline<input name="tagline" defaultValue={initial?.tagline || ''} maxLength={140} placeholder="A short line about your shop"/></label>
     </section>
@@ -117,14 +118,16 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
     </section>
     <section hidden={step !== 5}>
       <h2>Review and publish</h2>
-      <p>Check the basics, contact visibility and categories. Publishing makes your shop appear in public shop search.</p>
+      <p>Check the basics, contact visibility and categories. Your shop will appear in public search only after administrator approval. Approved shops remain public while you edit them.</p>
       <p>At least one contact method and one category are required. Products can be added later.</p>
     </section>
     <div className="row between">
       <button type="button" className="secondary" disabled={step === 0} onClick={() => selectStep(step - 1)}>Back</button>
       {step < steps.length - 1
         ? <button type="button" className="primary" onClick={() => selectStep(step + 1)}>Continue</button>
-        : <button className="primary">{editingShop ? 'Save and publish changes' : 'Publish shop'}</button>}
+        : <button className="primary">{editingShop
+          ? initial?.approval_status === 'approved' ? 'Save shop changes' : 'Submit for review'
+          : 'Submit for review'}</button>}
     </div>
   </form>
 }

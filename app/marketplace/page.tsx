@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import { randomUUID } from 'node:crypto'
 import { Frame } from '@/components/Frame'
 import { Empty, Heading, money, Photo } from '@/components/UI'
@@ -7,21 +8,22 @@ import { marketContext, checked } from '@/lib/marketplace/page-data'
 
 export const dynamic = 'force-dynamic'
 export default async function Marketplace({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { db, shops } = await marketContext()
+  notFound()
+  const { db, shops, isAdmin } = await marketContext()
   const { error } = await searchParams
-  const [offerResult,skuResult,tierResult,balanceResult,shopResult] = await Promise.all([
+  const retailShops = shops.filter(shop => shop.shop_type === 'retail')
+  const [offerResult,skuResult,tierResult,availabilityResult,shopResult] = await Promise.all([
     db.from('market_offers').select('*').eq('active',true),
     db.from('market_skus').select('*'),
     db.from('market_offer_tiers').select('*'),
-    db.from('market_balances').select('*'),
-    db.from('shops').select('id,name')
+    db.from('market_offer_availability').select('offer_id,available_packs'),
+    db.from('shop_storefront').select('id,name')
   ])
   const offers = checked(offerResult,'Marketplace offers are unavailable.')
   const skus = checked(skuResult,'Marketplace catalogue is unavailable.')
   const tiers = checked(tierResult,'Price breaks are unavailable.')
-  const balances = checked(balanceResult,'Stock is unavailable.')
+  const availability = checked(availabilityResult,'Stock is unavailable.')
   const sellers = checked(shopResult,'Suppliers are unavailable.')
-  const retailShops = shops.filter(shop => shop.shop_type === 'retail')
   return <Frame>
     <Heading title="Wholesale marketplace" sub="Source stock for your own retail shop."/>
     <nav className="row wrap"><Link className="secondary" href="/marketplace/manage">Wholesale store</Link>
@@ -34,8 +36,8 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
       {!offers.length ? <Empty>No wholesale offers yet.</Empty> : offers.map(offer => {
         const sku = skus.find(row => row.id === offer.sku_id)
         const seller = sellers.find(row => row.id === offer.shop_id)
-        const stock = balances.find(row => row.shop_id === offer.shop_id && row.sku_id === offer.sku_id)
-        const available = Math.floor(((stock?.on_hand || 0)-(stock?.reserved || 0))/offer.units_per_pack)
+        const stock = availability.find(row => row.offer_id === offer.id)
+        const available = stock?.available_packs || 0
         const breaks = tiers.filter(row => row.offer_id === offer.id).sort((a,b) => a.min_packs-b.min_packs)
         return <article className="card form" key={offer.id}>
           <div className="row"><div className="bag-thumb"><Photo src={sku?.photo_url} label={sku?.title || 'Product'}/></div>
