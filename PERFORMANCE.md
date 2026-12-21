@@ -5,7 +5,7 @@ Branch: `codex/final-product-audit`
 
 ## Measurement status
 
-No production or Preview timings are recorded here. This workspace has no configured Lighthouse, WebPageTest or browser performance trace integration. The signed-in Vercel project now confirms its Preview Supabase URL matches `doorstep-dev`, but no Preview deployment for this branch exists yet. Recording numeric before/after timings without the branch Preview would be misleading.
+No production or Preview timings are recorded here. This workspace has no configured Lighthouse, WebPageTest or browser performance trace integration. The signed-in Vercel project confirms its Preview Supabase URL matches `doorstep-dev`. The branch Preview is ready, but its `/shop` response reports that it could not load shops, so route measurements are not representative yet. Recording numeric before/after timings without resolving that error would be misleading.
 
 The measurements still required before declaring a performance target met are mobile cold and warm navigation timings, LCP, INP, CLS, route response timing, and Supabase query timing for `/shop`, `/search`, `/travel`, `/cart`, `/me`, `/shops/{id}` and `/products/{id}`. Capture them against the same Preview commit and `doorstep-dev` project on a mid-range Android profile with a repeatable slow 3G network profile. Record the browser, device profile, test date, build SHA, region and at least five runs per route.
 
@@ -23,6 +23,7 @@ These changes remove a known sequential wait and add earlier route feedback. The
 - Capture and compare the Preview measurements listed above after the Preview-to-development Supabase environment is verified.
 - Measure signed-in shell and bag query latency separately; this route-level loading boundary cannot show until uncached root layout work has completed.
 - Add a protected health endpoint only after the database/auth maintainer approves its access behavior. It must return no credentials, connection strings, user data or internal exception details.
-- Confirm the next Preview deployment uses the verified development URL and the saved false marketplace flag. The Vercel dashboard confirms both settings, but the updated variables take effect only on a new deployment.
-- Verify Preview runtime region and capture the measurements above once this branch has a Preview deployment.
+- The READY Preview deployment for this branch uses the verified development URL. Vercel confirmed the Preview marketplace flag is false before the deployment was created, but the UI still shows warehouse/wholesale content, so the code does not yet honor the flag.
+- Resolve the `/shop` shop-storefront read error with the database maintainer, then verify all visible shop and product queries before capturing the measurements above.
+- Verify Preview runtime region and capture the measurements above after the route error is fixed.
 
