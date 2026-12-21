@@ -3,6 +3,8 @@ import { Frame } from '@/components/Frame'
 import { Empty, Heading, ProductTile } from '@/components/UI'
 import { catalog } from '@/lib/data'
 import { createClient } from '@/lib/supabase/server'
+import { notFound } from 'next/navigation'
+import { wholesaleEnabled } from '@/lib/features'
 
 export const metadata = {
   title: 'Doorstep Warehouse',
@@ -12,6 +14,7 @@ export const metadata = {
 export default async function Warehouse({ searchParams }: {
   searchParams: Promise<{ q?: string }>
 }) {
+  if (!wholesaleEnabled) notFound()
   const { q } = await searchParams
   const db = await createClient()
   const { data: shop, error } = await db.from('shop_storefront').select('id,name,location,story')
@@ -34,3 +37,4 @@ export default async function Warehouse({ searchParams }: {
     <p>Looking to sell your own products? <Link className="shop-link" href="/create?type=shop">Open a shop on Doorstep ›</Link></p>
   </Frame>
 }
+
