@@ -23,7 +23,7 @@ These changes remove a known sequential wait and add earlier route feedback. The
 - Capture and compare the Preview measurements listed above after the Preview-to-development Supabase environment is verified.
 - Measure signed-in shell and bag query latency separately; this route-level loading boundary cannot show until uncached root layout work has completed.
 - Add a protected health endpoint only after the database/auth maintainer approves its access behavior. It must return no credentials, connection strings, user data or internal exception details.
-- The READY Preview deployment for this branch uses the verified development URL. Vercel confirmed the Preview marketplace flag is false before the deployment was created, but the UI still shows warehouse/wholesale content, so the code does not yet honor the flag.
-- Resolve the `/shop` shop-storefront read error with the database maintainer, then verify all visible shop and product queries before capturing the measurements above.
+- The READY Preview deployment for this branch uses the verified development URL and the false-by-default marketplace flag. The homepage and `/shop` no longer show Warehouse; `/warehouse` returns 404; wholesale products and shop creation are filtered while the flag is false.
+- `/shop` still shows `Could not load shops. Please try again.` Resolve that shop-storefront read error with the database maintainer, then verify all shop and product queries before capturing the measurements above.
 - Verify Preview runtime region and capture the measurements above after the route error is fixed.
 
