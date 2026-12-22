@@ -12,6 +12,7 @@ import { ProductGallery } from '@/components/ProductGallery'
 import { perform } from '@/app/actions'
 import { createClient } from '@/lib/supabase/server'
 import { whatsappDigits } from '@/lib/whatsapp'
+import { wholesaleEnabled } from '@/lib/features'
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string; id: string }> }): Promise<Metadata> {
   const { section, id } = await params
@@ -21,6 +22,10 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
   if (section === 'products') {
     const { data: product } = await db.from('products').select('id,shop_id,title,description').eq('id',id).eq('status','active').maybeSingle()
     if (!product) return {}
+    if (!wholesaleEnabled) {
+      const { data: shop } = await db.from('shops').select('shop_type').eq('id',product.shop_id).maybeSingle()
+      if (shop?.shop_type !== 'retail') return {}
+    }
     const [{ data: shop },{ data: photo }] = await Promise.all([
       db.from('shop_storefront').select('name').eq('id',product.shop_id).maybeSingle(),
       db.from('product_photos').select('url').eq('product_id',id).order('sort_order').limit(1).maybeSingle()
@@ -55,6 +60,10 @@ export default async function Detail({ params, searchParams }: {
   if (section === 'products') {
     const { data: p } = await db.from('products').select('*').eq('id',id).eq('status','active').maybeSingle()
     if (!p) notFound()
+    if (!wholesaleEnabled) {
+      const { data: productShop, error: productShopError } = await db.from('shops').select('shop_type,status').eq('id',p.shop_id).maybeSingle()
+      if (productShopError || productShop?.shop_type !== 'retail' || productShop.status !== 'published') notFound()
+    }
     const [{ data: photos },{ data: shop },{ data: price },{ data: reviews },{ data: variants }] = await Promise.all([
       db.from('product_photos').select('url').eq('product_id',id).order('sort_order'),
       db.from('shop_storefront').select('name,whatsapp').eq('id',p.shop_id).maybeSingle(),
@@ -83,6 +92,7 @@ export default async function Detail({ params, searchParams }: {
       user ? db.from('follows').select('shop_id').eq('user_id',user.id).eq('shop_id',id).maybeSingle() : Promise.resolve({data:null})
     ])
     if (!shop) notFound()
+    if (!wholesaleEnabled && shop.shop_type === 'wholesale') notFound()
     const selectedCategory = shopCategories?.find(category => category.name === query.category)
     const { products, error: catalogError } = await catalog({ shopId: id, query:query.q, category:selectedCategory?.name })
     const owner = user?.id === shop.owner_id
@@ -150,3 +160,4 @@ export default async function Detail({ params, searchParams }: {
   } else notFound()
   return <Frame>{content}</Frame>
 }
+

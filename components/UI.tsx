@@ -21,7 +21,7 @@ export function Action({ action, id, children, quantity, returnTo, secondary = f
 }
 export function Photo({ src, label }: { src?: string | null, label: string }) {
   const safe = src && (src.startsWith('/images/') || /^https:\/\//i.test(src))
-  return safe ? <img className="photo" src={src!} alt={label}/> :
+  return safe ? <img className="photo" src={src!} alt={label} width="640" height="480" loading="lazy" decoding="async"/> :
     <div className="placeholder" aria-label={label}><span>▧</span></div>
 }
 export function ProductTile({ product }: { product: { id: string, title: string, price_mwk: number, photo?: string | null } }) {
@@ -39,3 +39,4 @@ export function Badge({ type }: { type: string }) {
   const [label, color] = entry[type] || ['CARGO LOAD','orange']
   return <span className={'badge '+color}>{label}</span>
 }
+

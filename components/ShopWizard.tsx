@@ -23,7 +23,7 @@ export type ShopDraft = {
 
 const steps = ['Basics', 'Look and story', 'Contact', 'Categories', 'Products or sourcing', 'Review']
 
-export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
+export function ShopWizard({ initial = null, allowWholesale = false }: { initial?: ShopDraft | null, allowWholesale?: boolean }) {
   const formRef = useRef<HTMLFormElement>(null)
   const [step, setStep] = useState(0)
   const [saved, setSaved] = useState(false)
@@ -86,7 +86,7 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
     <section hidden={step !== 0}>
       <h2>Shop basics</h2>
       <label>Shop name<input name="name" defaultValue={initial?.name || ''} maxLength={120} autoComplete="organization"/></label>
-      <label>Shop type<select name="shop_type" defaultValue={initial?.shop_type || 'retail'}><option value="retail">Retail</option><option value="wholesale">Wholesale</option></select></label>
+      {allowWholesale ? <label>Shop type<select name="shop_type" defaultValue={initial?.shop_type || 'retail'}><option value="retail">Retail</option><option value="wholesale">Wholesale</option></select></label> : <input type="hidden" name="shop_type" value="retail"/>}
       <label>Location<input name="location" defaultValue={initial?.location || ''} maxLength={160} placeholder="Area, town or market"/></label>
       <label>Tagline<input name="tagline" defaultValue={initial?.tagline || ''} maxLength={140} placeholder="A short line about your shop"/></label>
     </section>
@@ -128,3 +128,4 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
     </div>
   </form>
 }
+
