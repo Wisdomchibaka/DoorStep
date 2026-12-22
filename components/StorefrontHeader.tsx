@@ -29,8 +29,8 @@ export function StorefrontHeader({ store, categories, initialItems, authenticate
   return <header className="storefront-header">
     <div className="storefront-utility">
       <div className="storefront-utility-inner">
-        {phone && <a href={'tel:'+phone}>Call {store.phone}</a>}
-        {store.email && <a href={'mailto:'+store.email}>{store.email}</a>}
+        {phone && <a href={'tel:'+phone}>Call: {store.phone}</a>}
+        {store.email && <a href={'mailto:'+store.email}>Email: {store.email}</a>}
         {store.location && <span>{store.location}</span>}
         {store.opening_hours && <LiveStoreStatus openingHours={store.opening_hours_json} label={store.opening_hours}/>}
         {whatsapp && <a href={whatsappHref} target="_blank" rel="noreferrer">WhatsApp: {store.whatsapp}</a>}

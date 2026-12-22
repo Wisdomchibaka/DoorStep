@@ -89,23 +89,6 @@ export function StorefrontCatalog({ store, categories, products, filteredProduct
 
   return <>
     <RealtimeStockRefresh productIds={products.map(product => product.id)} />
-    {store.tagline && <div className="storefront-promo"><strong>{store.tagline}</strong>
-      {store.warranty_note && <span> · {store.warranty_note}</span>}</div>}
-    <section className="store-arrivals" aria-labelledby="new-arrivals-title">
-      <div className="store-section-heading">
-        <div><h1 id="new-arrivals-title">New arrivals</h1>
-          <p>Latest products from {store.name} · current prices and stock from the shop.</p></div>
-        <div className="store-arrivals-actions">
-          <a href="#browse-all">View all ({products.length}) →</a>
-          <StorefrontScrollControls targetId="store-arrivals-track"/>
-        </div>
-      </div>
-      {error ? <div role="alert" className="card empty">Could not load products. Please try again.</div> :
-        products.length ? <div className="store-arrivals-track" id="store-arrivals-track">
-          {products.slice(0,6).map(product => <ProductCard key={product.id} product={product} store={store} authenticated={authenticated}/>)}
-        </div> : <div className="card empty">No products have been published by this shop yet.</div>}
-    </section>
-
     <section className="store-catalog" id="browse-all" aria-labelledby="browse-all-title">
       <aside className="store-sidebar">
         <form action={shopPath} method="get" className="store-filter-card">
@@ -113,7 +96,7 @@ export function StorefrontCatalog({ store, categories, products, filteredProduct
           {filters.category && <input type="hidden" name="category" value={filters.category}/>}
           {filters.brand && <input type="hidden" name="brand" value={filters.brand}/>}
           {filters.sort && <input type="hidden" name="sort" value={filters.sort}/>}
-          <h2>Browse Categories</h2>
+          <h2>Product Categories</h2>
           <ul className="store-category-tree">
             {categories.map(category => <li key={category.id}>
               <Link className={filters.category === category.name ? 'selected' : ''} href={shopPath+'?category='+encodeURIComponent(category.name)}>
@@ -142,8 +125,8 @@ export function StorefrontCatalog({ store, categories, products, filteredProduct
 
       <div className="store-catalog-main">
         <div className="store-catalog-heading">
-          <div><h2 id="browse-all-title">Browse All Products</h2>
-            <span className="muted">{filteredProducts.length} of {products.length} products</span></div>
+          <div><h1 id="browse-all-title">Shop Now</h1>
+            <span className="muted">Showing {filteredProducts.length} of {products.length} products</span></div>
           <form action={shopPath} method="get" className="store-sort-form">
             {preserve}
             <label><span className="sr-only">Filter by category</span>

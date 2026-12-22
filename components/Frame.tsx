@@ -85,7 +85,7 @@ export async function Frame({ children, full = false, searchValue = '', searchAc
           </div>
         </header>}
     <main className={'content '+(storefront ? 'storefront-content' : '')}><InstallAppBanner/>{children}</main>
-    <footer className="company-footer">DoorStep Technologies · <Link href="/privacy">Privacy policy</Link></footer>
-    {!full && <Navigation/>}
+    {!storefront && <footer className="company-footer">DoorStep Technologies · <Link href="/privacy">Privacy policy</Link></footer>}
+    {!full && !storefront && <Navigation/>}
   </div>
 }

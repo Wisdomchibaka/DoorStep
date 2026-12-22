@@ -178,17 +178,10 @@ export default async function Detail({ params, searchParams }: {
       {error && <p className="notice">{error}</p>}
       {owner && privateShop?.approval_status === 'pending' && <p className="notice">Your shop is private until an administrator approves it.</p>}
       {owner && privateShop?.approval_status === 'rejected' && <p className="notice">Update your shop details and submit again for administrator review.</p>}
-      <div className="storefront-shop-summary" id="store-contact">
-        {rating && <small>★ {Number(rating.average_rating).toFixed(1)} · {rating.review_count} reviews</small>}
-        {shop.story && <p className="shop-description">{displayShopText(shop.name,shop.story)}</p>}
-      </div>
-      <div className="row wrap shop-contact-actions">
-        <Share title={'DoorStep shop · '+displayShopName(shop.name)} description={'Visit '+displayShopName(shop.name)+' on DoorStep.'} url={'/shops/'+id}/>
-        {owner ? <><Link className="primary" href={'/create?type=product&shop='+id}>Add a product</Link>
-          <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop</Link></> :
-          user ? <Action action={followed ? 'unfollow' : 'follow'} id={id} returnTo={'/shops/'+id}>{followed ? 'Following · Unfollow' : 'Follow shop'}</Action> :
-            <Link className="secondary" href="/auth">Sign in to follow</Link>}
-      </div>
+      {owner && <div className="row wrap shop-contact-actions">
+        <Link className="primary" href={'/create?type=product&shop='+id}>Add a product</Link>
+        <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop</Link>
+      </div>}
       <StorefrontCatalog store={store} categories={storeCategories} products={products} filteredProducts={filteredProducts}
         filters={filters} authenticated={Boolean(user)} error={Boolean(catalogError)} filterErrorMessage={filterErrorMessage}/>
       {owner && <section className="seller-dashboard">
