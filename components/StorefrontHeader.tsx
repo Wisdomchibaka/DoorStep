@@ -3,6 +3,7 @@ import { Bag, type BagItem } from '@/components/Bag'
 import type { Category, StoreInfo } from '@/lib/storefront-types'
 import { whatsappDigits } from '@/lib/whatsapp'
 import type { User } from '@supabase/supabase-js'
+import { LiveStoreStatus } from '@/components/LiveStoreStatus'
 
 export function StorefrontHeader({ store, categories, initialItems, authenticated, user, accountName, avatarUrl, accountInitials, searchValue, searchAction, searchPlaceholder, selectedCategory }: {
   store: StoreInfo
@@ -31,7 +32,7 @@ export function StorefrontHeader({ store, categories, initialItems, authenticate
         {phone && <a href={'tel:'+phone}>Call {store.phone}</a>}
         {store.email && <a href={'mailto:'+store.email}>{store.email}</a>}
         {store.location && <span>{store.location}</span>}
-        {store.opening_hours && <span>{store.opening_hours}</span>}
+        {store.opening_hours && <LiveStoreStatus openingHours={store.opening_hours_json} label={store.opening_hours}/>}
         {whatsapp && <a href={whatsappHref} target="_blank" rel="noreferrer">WhatsApp: {store.whatsapp}</a>}
       </div>
     </div>

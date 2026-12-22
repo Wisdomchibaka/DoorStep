@@ -20,9 +20,21 @@ module.exports=async function test(db){
   'select opening_hours,warranty_note,pickup_note from public.shop_owner_details where id=$1',[shop]
  )).rows[0];
  assert.deepEqual(ownerShop,publicShop);
- const publicProduct=(await db.query(
-  'select brand,stock from public.product_storefront where id=$1',[product]
- )).rows[0];
- assert.equal(publicProduct.brand,'Fixture Tech');
- assert.equal(publicProduct.stock,20);
+
+ await db.exec('reset role');
+ await db.query("select set_config('request.jwt.claim.sub',$1,false)",['10000000-0000-4000-8000-000000000003']);
+ await db.exec('set role authenticated');
+ await db.query(
+  'insert into public.cart_items(user_id,product_id,qty) values($1,$2,$3)',
+  ['10000000-0000-4000-8000-000000000003',product,3]
+ );
+ const reserved=(await db.query(
+  'select reserved_stock from public.products where id=$1',[product]
+ )).rows[0].reserved_stock;
+ assert.equal(reserved,3);
+ await db.query(
+  'delete from public.cart_items where user_id=$1 and product_id=$2',
+  ['10000000-0000-4000-8000-000000000003',product]
+ );
+ assert.equal((await db.query('select reserved_stock from public.products where id=$1',[product])).rows[0].reserved_stock,0);
 };

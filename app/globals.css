@@ -153,6 +153,8 @@ h1,h2,h3,p{margin:0 0 .55rem}h1{font-size:clamp(1.8rem,4vw,2.5rem);letter-spacin
 .storefront-utility-inner{display:flex;align-items:center;justify-content:center;gap:18px;max-width:1320px;min-height:32px;margin:auto;padding:5px 24px;white-space:nowrap}
 .storefront-utility-inner>*{flex:none}
 .storefront-utility-inner a:hover{text-decoration:underline;text-underline-offset:3px}
+.store-live-status{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.store-live-status>span{font-size:.55rem}.store-live-status.open{color:#86efac}.store-live-status.closed{color:#fca5a5}
 .storefront-main-header{display:grid;grid-template-columns:minmax(140px,210px) minmax(200px,1fr) auto;align-items:center;gap:24px;max-width:1320px;min-height:74px;margin:auto;padding:10px 24px}
 .storefront-identity{display:flex;align-items:center;min-width:0;max-width:210px}
 .storefront-logo{display:block;width:auto;max-width:190px;height:44px;object-fit:contain;object-position:left center}

@@ -127,6 +127,8 @@ export default async function Detail({ params, searchParams }: {
       email:shop.email,
       location:String(shop.location || ''),
       opening_hours:String(shop.opening_hours || ''),
+      opening_hours_json:String(shop.opening_hours_json || ''),
+      low_stock_threshold:Number(shop.low_stock_threshold || 5),
       warranty_note:String(shop.warranty_note || ''),
       pickup_note:String(shop.pickup_note || '')
     }

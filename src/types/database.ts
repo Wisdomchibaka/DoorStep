@@ -1412,6 +1412,8 @@ export type Database = {
           email: string | null
           id: string
           is_pinned: boolean
+          opening_hours_json: string
+          low_stock_threshold: number
           location: string
           logo_url: string | null
           name: string
@@ -1439,6 +1441,8 @@ export type Database = {
           email?: string | null
           id?: string
           is_pinned?: boolean
+          opening_hours_json?: string
+          low_stock_threshold?: number
           location: string
           logo_url?: string | null
           name: string
@@ -1465,6 +1469,8 @@ export type Database = {
           email?: string | null
           id?: string
           is_pinned?: boolean
+          opening_hours_json?: string
+          low_stock_threshold?: number
           location?: string
           logo_url?: string | null
           name?: string

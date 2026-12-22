@@ -18,6 +18,8 @@ export type ShopDraft = {
   opening_hours?: string
   warranty_note?: string
   pickup_note?: string
+  opening_hours_json?: string
+  low_stock_threshold?: number
   show_phone?: boolean
   show_whatsapp?: boolean
   show_email?: boolean
@@ -109,6 +111,9 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
       <label>Store hours<input name="opening_hours" defaultValue={initial?.opening_hours || ''} maxLength={180} placeholder="Mon–Sat, 8:00–17:30"/></label>
       <label>Warranty note<input name="warranty_note" defaultValue={initial?.warranty_note || ''} maxLength={240} placeholder="Enter the warranty you actually provide"/></label>
       <label>Pickup note<input name="pickup_note" defaultValue={initial?.pickup_note || ''} maxLength={240} placeholder="Enter pickup availability and terms"/></label>
+      <label>Opening time (24-hour)<input name="opening_time" type="time" defaultValue={(() => { try { return initial?.opening_hours_json ? JSON.parse(initial.opening_hours_json).open || '' : '' } catch { return '' } })()}/></label>
+      <label>Closing time (24-hour)<input name="closing_time" type="time" defaultValue={(() => { try { return initial?.opening_hours_json ? JSON.parse(initial.opening_hours_json).close || '' : '' } catch { return '' } })()}/></label>
+      <label>Low-stock threshold<input name="low_stock_threshold" type="number" min="1" max="1000000000" defaultValue={initial?.low_stock_threshold || 5}/></label>
     </section>
     <section hidden={step !== 3}>
       <h2>Shop categories</h2>

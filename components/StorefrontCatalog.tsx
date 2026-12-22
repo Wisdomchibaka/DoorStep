@@ -4,6 +4,7 @@ import { StorefrontScrollControls } from '@/components/StorefrontScrollControls'
 import { money } from '@/components/UI'
 import type { Category, Product, StoreInfo } from '@/lib/storefront-types'
 import { whatsappDigits } from '@/lib/whatsapp'
+import { RealtimeStockRefresh } from '@/components/RealtimeStockRefresh'
 
 type Filters = {
   query: string
@@ -22,7 +23,7 @@ function ProductCard({ product, store, authenticated }: { product: Product; stor
   const isNew = age >= 0 && age <= 30 * 24 * 60 * 60 * 1000
   const stockLabel = product.stock < 1
     ? 'Out of Stock'
-    : product.stock <= 5
+    : product.stock <= store.low_stock_threshold
       ? `Low Stock: ${product.stock} left`
       : 'In Stock'
   const whatsappText = [
@@ -39,7 +40,7 @@ function ProductCard({ product, store, authenticated }: { product: Product; stor
         ? <img src={product.photo} alt={product.title} loading="lazy"/>
         : <div className="store-product-placeholder" aria-label={product.title}>▧</div>}
       {isNew && <span className="store-product-new">NEW</span>}
-      <span className={'store-stock-badge '+(product.stock === 0 ? 'out' : product.stock <= 5 ? 'low' : 'in')}>
+      <span className={'store-stock-badge '+(product.stock === 0 ? 'out' : product.stock <= store.low_stock_threshold ? 'low' : 'in')}>
         <span aria-hidden="true">●</span>{stockLabel}
       </span>
     </div>
@@ -87,6 +88,7 @@ export function StorefrontCatalog({ store, categories, products, filteredProduct
     {filters.maxPrice && <input type="hidden" name="max_price" value={filters.maxPrice}/>}</>
 
   return <>
+    <RealtimeStockRefresh productIds={products.map(product => product.id)} />
     {store.tagline && <div className="storefront-promo"><strong>{store.tagline}</strong>
       {store.warranty_note && <span> · {store.warranty_note}</span>}</div>}
     <section className="store-arrivals" aria-labelledby="new-arrivals-title">

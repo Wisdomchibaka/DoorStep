@@ -38,6 +38,8 @@ export type StoreInfo = {
   email: string | null
   location: string
   opening_hours: string
+  opening_hours_json: string
+  low_stock_threshold: number
   warranty_note: string
   pickup_note: string
 }

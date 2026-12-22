@@ -192,12 +192,23 @@ export async function perform(form: FormData) {
       const openingHours = value(form,'opening_hours')
       const warrantyNote = value(form,'warranty_note')
       const pickupNote = value(form,'pickup_note')
+      const openingTime = value(form,'opening_time')
+      const closingTime = value(form,'closing_time')
+      const lowStockThreshold = Number(value(form,'low_stock_threshold') || '5')
+      if (!Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 1 || lowStockThreshold > 1000000000)
+        throw new Error('Enter a valid low-stock threshold.')
+      if (openingTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(openingTime))
+        throw new Error('Enter a valid opening time.')
+      if (closingTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(closingTime))
+        throw new Error('Enter a valid closing time.')
+      const openingHoursJson = JSON.stringify({timezone:'Africa/Blantyre',days:[1,2,3,4,5,6],open:openingTime,close:closingTime})
       if (openingHours.length > 180 || warrantyNote.length > 240 || pickupNote.length > 240)
         throw new Error('Store hours, warranty and pickup notes exceed their length limits.')
       const details = {
         name, location:value(form,'location'), story:value(form,'description'), tagline:value(form,'tagline'),
         phone:phone || null, whatsapp:whatsapp || null, email:email || null,
         opening_hours:openingHours, warranty_note:warrantyNote, pickup_note:pickupNote,
+        opening_hours_json:openingHoursJson, low_stock_threshold:lowStockThreshold,
         show_phone:value(form,'show_phone') === 'on', show_whatsapp:true,
         show_email:value(form,'show_email') === 'on'
       }
