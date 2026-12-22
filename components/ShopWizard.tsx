@@ -21,6 +21,10 @@ export type ShopDraft = {
 }
 
 const steps = ['Basics', 'Look and story', 'Contact', 'Categories', 'Products or sourcing', 'Review']
+function resizeTextarea(field: HTMLTextAreaElement) {
+  field.style.height = 'auto'
+  field.style.height = field.scrollHeight+'px'
+}
 
 export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
   const formRef = useRef<HTMLFormElement>(null)
@@ -47,6 +51,10 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
     } catch { localStorage.removeItem(storageKey) }
   }, [storageKey])
 
+  useEffect(() => {
+    formRef.current?.querySelectorAll('textarea').forEach(resizeTextarea)
+  }, [step])
+
   function saveDraft(currentStep = step) {
     const form = formRef.current
     if (!form) return
@@ -72,7 +80,7 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
     return undefined
   }
 
-  return <form ref={formRef} action={perform} onInput={() => saveDraft()} onChange={() => saveDraft()} onSubmit={submit} className="card form shop-wizard">
+  return <form ref={formRef} action={perform} onInput={event => { if (event.target instanceof HTMLTextAreaElement) resizeTextarea(event.target); saveDraft() }} onChange={() => saveDraft()} onSubmit={submit} className="card form shop-wizard">
     <input type="hidden" name="action" value={editingShop ? 'updateShop' : 'shop'}/>
     <input type="hidden" name="returnTo" value={'/create?type=shop'+(editingShop ? '&shop='+initial!.id : '')}/>
     {initial && <input type="hidden" name="id" value={initial.id}/>}
@@ -115,7 +123,7 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
     </section>
     <section hidden={step !== 5}>
       <h2>Review and publish</h2>
-      <p>Check the basics, contact visibility and categories. Publishing makes your shop appear in public shop search.</p>
+      <p>Check the basics, contact visibility and categories. Once published, your shop appears in public shop search and is marked Not verified until DoorStep reviews it.</p>
       <p>At least one contact method and one category are required. Products can be added later.</p>
     </section>
     <div className="row between">
