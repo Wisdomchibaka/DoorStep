@@ -4,15 +4,15 @@ import './globals.css'
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://doorsteptech.vercel.app'),
-  title: 'Doorstep',
-  applicationName: 'Doorstep',
-  appleWebApp: { capable: true, title: 'Doorstep', statusBarStyle: 'default' },
+  title: 'DoorStep',
+  applicationName: 'DoorStep',
+  appleWebApp: { capable: true, title: 'DoorStep', statusBarStyle: 'default' },
   icons: { apple: '/icons/icon-180.png' },
-  description: 'Doorstep connects buyers, shops, drivers and delivery providers. A Doorstep Technologies marketplace.',
+  description: 'DoorStep connects buyers, shops, drivers and delivery providers. A DoorStep Technologies marketplace.',
   openGraph: {
-    title: 'Doorstep',
-    description: 'Shop, send and ride with Doorstep Technologies.',
-    siteName: 'Doorstep',
+    title: 'DoorStep',
+    description: 'Shop, send and ride with DoorStep Technologies.',
+    siteName: 'DoorStep',
     type: 'website',
   },
 }

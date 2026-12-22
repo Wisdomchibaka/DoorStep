@@ -21,15 +21,16 @@ const {pg_trgm}=require('@electric-sql/pglite/contrib/pg_trgm');
  grant select,insert,update,delete on storage.objects to anon,authenticated;
  `);
  const dir=path.resolve('supabase/migrations');
- for(const file of fs.readdirSync(dir).filter(f=>f.endsWith('.sql')).sort()){
+ const cleanup='20261223000000_remove_wholesale_warehouse.sql';
+ for(const file of fs.readdirSync(dir).filter(f=>f.endsWith('.sql')&&f!==cleanup).sort()){
   try{await db.exec(fs.readFileSync(path.join(dir,file),'utf8'));console.log('PASS',file)}
   catch(e){console.error('FAIL',file,e.message,e.code,e.detail||'');process.exitCode=1;await db.close();return}
  }
- for(const file of fs.readdirSync(dir).filter(f=>f.endsWith('.sql')).sort()){
-  try{await db.exec(fs.readFileSync(path.join(dir,file),'utf8'))}
-  catch(e){console.error('FAIL migration repeat',file,e.message,e.code);process.exitCode=1;await db.close();return}
- }
- console.log('PASS migration repeat');
+ const retirement=require('./retirement.cjs');
+ try{await retirement.setup(db);await db.exec(fs.readFileSync(path.join(dir,cleanup),'utf8'));await retirement.verify(db);console.log('PASS wholesale/warehouse cleanup')}
+ catch(e){console.error('FAIL wholesale/warehouse cleanup',e.message,e.code);process.exitCode=1;await db.close();return}
+ try{await db.exec(fs.readFileSync(path.join(dir,cleanup),'utf8'));console.log('PASS cleanup migration repeat')}
+ catch(e){console.error('FAIL cleanup migration repeat',e.message,e.code);process.exitCode=1;await db.close();return}
  if(fs.existsSync('supabase/seed.sql')){
   try{await db.exec(fs.readFileSync('supabase/seed.sql','utf8'));await db.exec(fs.readFileSync('supabase/seed.sql','utf8'));console.log('PASS seed and repeat')}
   catch(e){console.error('FAIL seed',e.message,e.code,e.detail||'');process.exitCode=1;await db.close();return}

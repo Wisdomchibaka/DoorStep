@@ -4,22 +4,24 @@ import { currentUser } from '@/lib/data'
 import { Frame } from './Frame'
 import { Heading, money } from './UI'
 import { perform } from '@/app/actions'
+import { displayShopName } from '@/lib/brand'
 
 export async function OrderDetail({ id, error }: { id: string, error?: string }) {
   const { db, user } = await currentUser()
   if (!user) redirect('/auth')
   const { data: order } = await db.from('orders').select('*').eq('id',id).maybeSingle()
   if (!order) notFound()
-  const [{ data: items },{ data: shipment },{ data: shop },{ data: staff },{ data: profile }] = await Promise.all([
+  const [{ data: items },{ data: shipment },{ data: shop },{ data: privateShop },{ data: staff },{ data: profile }] = await Promise.all([
     db.from('order_items').select('*').eq('order_id',id),
     db.from('shipments').select('*').eq('order_id',id).maybeSingle(),
-    db.from('shops').select('owner_id,name').eq('id',order.shop_id).maybeSingle(),
+    db.from('shop_storefront').select('name').eq('id',order.shop_id).maybeSingle(),
+    db.from('shop_owner_details').select('owner_id').eq('id',order.shop_id).maybeSingle(),
     db.from('shop_staff').select('user_id').eq('shop_id',order.shop_id).eq('user_id',user.id).maybeSingle(),
     db.from('profiles').select('is_admin').eq('id',user.id).maybeSingle()
   ])
   const { data: events } = shipment ? await db.from('shipment_events').select('id,action,created_at').eq('shipment_id',shipment.id).order('created_at') : { data: [] }
   const signed = shipment ? await db.storage.from('receipts').createSignedUrl(shipment.receipt_path,60) : null
-  const seller = shop?.owner_id === user.id || !!staff
+  const seller = privateShop?.owner_id === user.id || !!staff
   const back = '/orders/'+id
   function Hidden({ action, target = id }: { action: string, target?: string }) {
     return <><input type="hidden" name="action" value={action}/><input type="hidden" name="id" value={target}/>
@@ -29,7 +31,7 @@ export async function OrderDetail({ id, error }: { id: string, error?: string })
     return <form action={perform}><Hidden action="advance"/><input type="hidden" name="stage" value={stage}/><button className="primary">{label}</button></form>
   }
   return <Frame><div className="crumb"><Link href="/orders">Orders</Link> › Order #{id.slice(0,8)}</div>
-    <Heading title={'Order #'+id.slice(0,8)} sub={shop?.name}/>{error && <p role="alert" className="notice">{error}</p>}
+    <Heading title={'Order #'+id.slice(0,8)} sub={shop?.name ? displayShopName(shop.name) : undefined}/>{error && <p role="alert" className="notice">{error}</p>}
     <div className="card"><h2>Order timeline</h2><div className="timeline">
       {['ordered','packed','with_courier','arrived','received'].map(s => <span key={s} className={order.status === s ? 'current' : ''}>{s.replaceAll('_',' ')}</span>)}
     </div><p>Status: {order.status}</p></div>

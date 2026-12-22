@@ -9,44 +9,63 @@ import { ProductWizard } from '@/components/ProductWizard'
 import { ShopWizard } from '@/components/ShopWizard'
 import { randomUUID } from 'node:crypto'
 import { whatsappDigits } from '@/lib/whatsapp'
+import { quoteLines } from '@/lib/pricing'
+import { displayShopName, displayShopText } from '@/lib/brand'
 
 type Props = { params: Promise<{ section: string }>, searchParams: Promise<Record<string,string | undefined>> }
 const categories = [['Crafts','crafts'],['Fashion','fashion'],['Fresh Food','food'],['Electronics','electronics']]
 export default async function Section({ params, searchParams }: Props) {
   const { section } = await params
   const q = await searchParams
+  const searchValue = section === 'search' ? (q.q || '') : ''
   if (section === 'move') redirect('/travel'+(q.tab ? '?tab='+encodeURIComponent(q.tab) : ''))
   let content: React.ReactNode
   let full = false
+  let frameUser: Awaited<ReturnType<typeof currentUser>>['user'] | undefined
   if (section === 'shop' || section === 'search') {
     const term = (q.q || '').trim()
-    const { products: filtered, error } = await catalog({ query: section === 'search' ? term : undefined, category: q.category })
-    const db = (await currentUser()).db
-    let shopQuery = db.from('shop_storefront').select('id,name,location,logo_url,story,cover_url,tagline,shop_type,whatsapp').order('created_at',{ascending:false}).limit(100)
+    const [catalogResult, userResult] = await Promise.all([
+      catalog({ query: section === 'search' ? term : undefined, category: q.category }),
+      currentUser()
+    ])
+    const { products: filtered, error } = catalogResult
+    const { db, user } = userResult
+    frameUser = user
+    const { data: categoryShops,error: categoryShopError } = q.category
+      ? await db.from('categories').select('shop_id').ilike('name',likeText(q.category))
+      : {data:null,error:null}
+    let shopQuery = db.from('shop_storefront').select('id,name,location,logo_url,story,cover_url,tagline,whatsapp').order('created_at',{ascending:false}).limit(100)
     if (term) shopQuery = shopQuery.ilike('name','%'+likeText(term)+'%')
-    const { data: shops, error: shopsError } = await shopQuery
-    const matchingShops = q.category ? [] : shops || []
+    if (q.category && categoryShops?.length) shopQuery = shopQuery.in('id',[...new Set(categoryShops.map(row => row.shop_id))])
+    const { data: shops, error: shopQueryError } = q.category && !categoryShopError && !categoryShops?.length
+      ? {data:[],error:null} : await shopQuery
+    const shopsError = categoryShopError || shopQueryError
+    const matchingShops = shops || []
+    const directoryUrl = () => {
+      const params = [
+        section === 'search' && term ? 'q='+encodeURIComponent(term) : '',
+        q.category ? 'category='+encodeURIComponent(q.category) : ''
+      ].filter(Boolean).join('&')
+      return (section === 'shop' ? '/shop' : '/search')+(params ? '?'+params : '')
+    }
     content = <>
       {section === 'shop' ? <>
-        <div className="row between"><Heading title="Shop" sub="Discover local shops and products."/><Link className="round" href="/search" aria-label="Search">⌕</Link></div>
-        <section className="card form"><h2>Doorstep Warehouse</h2><p>Shop Doorstep’s wholesale supply for your business.</p>
-          <Link className="primary" href="/warehouse">Browse warehouse</Link></section>
+        <Heading title="Shop" sub="Discover local shops and products."/>
         <section><h2>Categories</h2><div className="category-grid">{categories.map(([label,image]) =>
           <Link key={label} className="category" href={'/search?category='+encodeURIComponent(label)}><Photo src={'/images/'+image+'.png'} label={label}/><strong>{label}</strong></Link>)}</div></section>
       </> : <>
-        <Heading title={q.category || 'Search'}/>
-        <form className="search-form" action="/search"><input name="q" defaultValue={q.q} placeholder="Search products or shops"/><button className="primary">Search</button></form>
+        <Heading title={q.category || (term ? 'Search results' : 'Search')}/>
       </>}
       {!q.category && <section><h2>{section === 'shop' ? 'Shops' : 'Matching shops'}</h2>
         {shopsError ? <Empty>Could not load shops. Please try again.</Empty> : matchingShops.length ? <div className="shop-grid">{matchingShops.map(s => {
           const whatsapp = whatsappDigits(s.whatsapp)
           return <article className="card shop-card" key={s.id}>
             <Link className="shop-card-main" href={'/shops/'+s.id}>
-              <span className="shop-card-title"><span className="avatar">{s.name.trim().slice(0,2).toUpperCase()}</span><span><strong>{s.name}</strong><small>{s.location}</small></span></span>
-              {s.tagline && <span className="shop-story">{s.tagline}</span>}{s.story && <span className="shop-story">{s.story}</span>}
-              <span className="shop-card-meta">{s.shop_type === 'wholesale' ? 'Wholesale' : 'Retail'} · Visit shop ›</span>
+              <span className="shop-card-title"><span className="avatar">{s.name.trim().slice(0,2).toUpperCase()}</span><span><strong>{displayShopName(s.name)}</strong><small>{s.location}</small></span></span>
+              {s.tagline && <span className="shop-story">{displayShopText(s.name,s.tagline)}</span>}{s.story && <span className="shop-story">{displayShopText(s.name,s.story)}</span>}
+              <span className="shop-card-meta">Visit shop ›</span>
             </Link>
-            {whatsapp && <a className="shop-card-whatsapp" href={'https://wa.me/'+whatsapp+'?text='+encodeURIComponent('Hi, I found your shop on Doorstep.')} target="_blank" rel="noreferrer">WhatsApp · {s.whatsapp}</a>}
+            {whatsapp && <a className="shop-card-whatsapp" href={'https://wa.me/'+whatsapp+'?text='+encodeURIComponent('Hi, I found your shop on DoorStep.')} target="_blank" rel="noreferrer">WhatsApp · {s.whatsapp}</a>}
           </article>
         })}</div> : <Empty>{term ? 'No matching shops.' : 'No shops published yet.'}</Empty>}
       </section>}
@@ -58,12 +77,17 @@ export default async function Section({ params, searchParams }: Props) {
   } else if (section === 'travel') {
     const tab = q.tab === 'requests' || q.tab === 'parcels' ? q.tab : 'vehicles'
     const requests = tab !== 'vehicles'
-    const result = await listings()
-    const { db, user } = await currentUser()
+    const [result, userResult] = await Promise.all([listings(), currentUser()])
+    const { db, user } = userResult
+    frameUser = user
     let requestQuery = db.from('requests').select('*').eq('status','open')
     requestQuery = tab === 'parcels' ? requestQuery.eq('request_type','parcel') : requestQuery.neq('request_type','parcel')
     const { data: rows, error } = requests ? await requestQuery.order('created_at',{ascending:false}).limit(100) : { data: null, error: null }
     const { data: vehicles } = requests && user ? await db.from('vehicles').select('id,vehicle_type,plate').eq('owner_id',user.id) : { data: [] }
+    const requestIds = (rows || []).map(row => row.id)
+    const { data: rideOffers } = requests && user && requestIds.length
+      ? await db.from('ride_offers').select('id,request_id,provider_id,amount_mwk,status,message').in('request_id',requestIds).order('created_at',{ascending:false})
+      : {data:[]}
     const compatible = (type: string, vehicle: string) => type === 'kabaza_ride' ? vehicle === 'kabaza'
       : type === 'intercity_lift' ? ['car','minibus'].includes(vehicle)
       : type.startsWith('cargo_') ? ['truck_1t','truck_2t','truck_3t'].includes(vehicle) && Number(vehicle[6]) >= Number(type[6]) : true
@@ -72,12 +96,24 @@ export default async function Section({ params, searchParams }: Props) {
       {q.error && <p role="alert" className="notice">{q.error}</p>}
       <div className="segments"><Link className={tab === 'vehicles' ? 'selected' : ''} href="/travel">Vehicles</Link><Link className={tab === 'requests' ? 'selected' : ''} href="/travel?tab=requests">Requests</Link><Link className={tab === 'parcels' ? 'selected' : ''} href="/travel?tab=parcels">Parcels</Link></div>
       {requests ? error ? <Empty>Could not load requests.</Empty> : rows?.length ? rows.map(r =>
-        <article className="card item" key={r.id}><Badge type={r.request_type}/><h2>{r.origin} → {r.destination}</h2><p>{r.details}</p><small>{new Date(r.needed_at).toLocaleString()}</small><b className="price">{money(r.offer_price_mwk)}</b>
+        <article className="card item" key={r.id}><Badge type={r.request_type}/><h2>{r.origin} → {r.destination}</h2><p>{r.details}</p><small>{new Date(r.needed_at).toLocaleString()} · {r.passengers || 1} passenger(s)</small>
+          {r.proposed_price_mwk ? <b className="price">Customer proposes {money(r.proposed_price_mwk)}</b> : <p className="muted">Fare open for negotiation</p>}
+          {user && r.user_id === user.id && (rideOffers || []).filter(offer => offer.request_id===r.id).length > 0 &&
+            <div className="card form"><h3>Fare offers</h3>{(rideOffers || []).filter(offer => offer.request_id===r.id).map(offer =>
+              <div className="row between wrap" key={offer.id}><div><b>{money(offer.amount_mwk)}</b><p>{offer.message || 'No message'}</p><small>{offer.status}</small></div>
+                {offer.status==='proposed' || offer.status==='countered' ?
+                  <div className="row wrap"><form action={perform}>
+                    <input type="hidden" name="action" value="acceptRideOffer"/><input type="hidden" name="id" value={offer.id}/>
+                    <button className="primary">Accept fare</button></form>
+                    <form action={perform} className="form"><input type="hidden" name="action" value="counterRideOffer"/>
+                      <input type="hidden" name="id" value={offer.id}/><label>Counter fare (MWK)<input name="amount" type="number" min="1" required/></label>
+                      <button className="secondary">Counteroffer</button></form></div> : null}</div>)}</div>}
           {user && r.user_id !== user.id && vehicles?.some(v => compatible(r.request_type,v.vehicle_type)) &&
-            <form action={perform} className="form"><input type="hidden" name="action" value="acceptRequest"/><input type="hidden" name="id" value={r.id}/>
-            <input type="hidden" name="returnTo" value={'/travel?tab='+tab}/><label>Vehicle<select name="vehicle" required defaultValue="">
+            <form action={perform} className="form"><input type="hidden" name="action" value="offerRide"/><input type="hidden" name="id" value={r.id}/>
+            <label>Vehicle<select name="vehicle" required defaultValue="">
                 <option value="" disabled>Select vehicle</option>{vehicles.filter(v => compatible(r.request_type,v.vehicle_type)).map(v => <option key={v.id} value={v.id}>{v.vehicle_type} · {v.plate}</option>)}
-              </select></label><button className="primary">Accept request</button></form>}
+              </select></label><label>Your fare (MWK)<input name="amount" type="number" min="1" required/></label>
+              <label>Message (optional)<input name="message" maxLength={500}/></label><button className="primary">Send offer</button></form>}
         </article>) :
         <Empty>No open requests yet.</Empty> : result.error ? <Empty>Could not load vehicles.</Empty> : result.listings.length ? result.listings.map(l =>
           <Link className="card item vehicle-card" key={l.id} href={'/vehicles/'+l.id}><Photo src={l.photo_url} label={l.vehicle_type}/>
@@ -87,12 +123,15 @@ export default async function Section({ params, searchParams }: Props) {
   } else if (section === 'orders' || section === 'me' || section === 'cart' || section === 'create') {
     const { db, user } = await currentUser()
     if (!user) redirect('/auth')
+    frameUser = user
     const error = q.error && <p role="alert" className="notice">{q.error}</p>
     if (section === 'me') {
-      const { data: profile } = await db.from('profiles').select('*').eq('id',user.id).maybeSingle()
-      const { data: myShops, error: myShopsError } = await db.from('shops').select('id,name,location').eq('owner_id',user.id).order('created_at',{ascending:false})
+      const [{ data: profile },{ data: myShops,error: myShopsError }] = await Promise.all([
+        db.from('profiles').select('*').eq('id',user.id).maybeSingle(),
+        db.from('shop_owner_details').select('id,name,location').eq('owner_id',user.id).order('created_at',{ascending:false})
+      ])
       content = <><Heading title="Me"/>{error}
-        <div className="card"><div className="row"><span className="avatar large">{(profile?.full_name || 'DM').slice(0,2).toUpperCase()}</span><div><h2>{profile?.full_name || 'Doorstep member'}</h2><small>{user.email || user.phone}</small></div></div></div>
+        <div className="card"><div className="row"><span className="avatar large">{(profile?.full_name || 'DM').slice(0,2).toUpperCase()}</span><div><h2>{profile?.full_name === 'Doorstep member' ? 'DoorStep member' : profile?.full_name || 'DoorStep member'}</h2><small>{user.email || user.phone}</small></div></div></div>
         <section><h2>Profile</h2><form action={perform} className="card form"><input type="hidden" name="action" value="profile"/><input type="hidden" name="returnTo" value="/me"/>
           <label>Name<input name="name" defaultValue={profile?.full_name || ''} required maxLength={120}/></label>
           <label>Home area<input name="location" defaultValue={profile?.home_area || ''}/></label><button className="primary">Save profile</button></form></section>
@@ -100,7 +139,7 @@ export default async function Section({ params, searchParams }: Props) {
           <form action={perform}><input type="hidden" name="action" value="signout"/><button className="secondary">Sign out</button></form></section>
         <section><div className="row between"><h2>Your shops</h2><Link className="secondary" href="/create?type=shop">Open a shop</Link></div>
           {myShopsError ? <Empty>Could not load your shops.</Empty> : myShops?.length ? myShops.map(s =>
-            <Link className="sheet-link" key={s.id} href={'/shops/'+s.id}>{s.name} · {s.location} ›</Link>) : <Empty>You have no published shops yet.</Empty>}
+            <Link className="sheet-link" key={s.id} href={'/shops/'+s.id}>{displayShopName(s.name)} · {s.location} ›</Link>) : <Empty>You have no published shops yet.</Empty>}
         </section>
       </>
     } else if (section === 'orders') {
@@ -123,34 +162,44 @@ export default async function Section({ params, searchParams }: Props) {
         productIds.length ? db.from('products').select('id,title,shop_id,price_mwk').in('id',productIds) : Promise.resolve({data:[]}),
         productIds.length ? db.from('product_variants').select('id,product_id,label,price_mwk').in('product_id',productIds) : Promise.resolve({data:[]})
       ])
+      const lines = (items || []).flatMap(item => {
+        const product = cartProducts?.find(p => p.id === item.product_id)
+        const variant = cartVariants?.find(v => v.id === item.variant_id && v.product_id === item.product_id)
+        return product ? [{id:item.id,productId:product.id,shopId:product.shop_id,basePrice:variant?.price_mwk ?? product.price_mwk,quantity:item.qty}] : []
+      })
+      const quotes = await quoteLines(db,lines)
       const shopIds = [...new Set((cartProducts || []).map(p => p.shop_id))]
       content = <><Heading title="Shopping cart"/>{error}{cartError ? <Empty>Could not load cart.</Empty> : !items?.length ? <Empty>Your cart is empty. <Link href="/shop">Browse Shop</Link></Empty> : <>
         {items.map(i => { const product = cartProducts?.find(p => p.id === i.product_id); const variant = cartVariants?.find(row => row.id === i.variant_id && row.product_id === i.product_id); return <div className="card item" key={i.id}>
           <strong>{product?.title || 'Product'}</strong>{variant && <p>{variant.label}</p>}<p>{money(variant?.price_mwk ?? product?.price_mwk ?? 0)} · Quantity {i.qty}</p>
           <Action action="removeCart" id={i.id} secondary returnTo="/cart">Remove</Action></div>})}
-        {shopIds.map(shop => <form key={shop} action={perform} className="card form item">
+        {shopIds.map(shop => {
+          const subtotal = (items || []).filter(item => cartProducts?.find(product => product.id === item.product_id)?.shop_id === shop)
+            .reduce((sum,item) => sum+(quotes.get(item.id) || 0)*item.qty,0)
+          return <form key={shop} action={perform} className="card form item">
           <h2>Checkout · Shop {shop.slice(0,8)}</h2><input type="hidden" name="action" value="order"/><input type="hidden" name="id" value={shop}/>
           <input type="hidden" name="key" value={randomUUID()}/><input type="hidden" name="returnTo" value="/cart"/>
-          <label>Delivery address<input name="address" required/></label><p>Payment on delivery</p><button className="primary">Confirm order</button>
-        </form>)}</>}</>
+          <input type="hidden" name="expected_total" value={subtotal}/>
+          <label>Delivery address<input name="address" required/></label>
+          <p>Subtotal {money(subtotal)} · Delivery calculated at checkout</p>
+          <p>Payment on delivery</p><button className="primary" disabled={subtotal < 1}>Confirm order</button>
+        </form>})}</>}</>
     } else {
       full = true
       const type = ['product','shop','vehicle','request'].includes(q.type || '') ? q.type! : 'product'
-      const { data: shops } = await db.from('shops').select('id,name').eq('owner_id',user.id)
+      const { data: shops } = await db.from('shop_owner_details').select('id,name').eq('owner_id',user.id)
       let editingShop: import('@/components/ShopWizard').ShopDraft | null = null
       let shopCategories = ''
       let defaultWhatsapp = ''
       if (type === 'shop' && q.shop) {
         if (!/^[0-9a-f-]{36}$/i.test(q.shop)) notFound()
-        const { data } = await db.from('shop_storefront').select('id,name,location,story,tagline,shop_type,phone,whatsapp,email,show_phone,show_whatsapp,show_email,sourcing_note').eq('id',q.shop).eq('owner_id',user.id).maybeSingle()
+        const { data } = await db.from('shop_owner_details').select('*').eq('id',q.shop).eq('owner_id',user.id).maybeSingle()
         if (!data) notFound()
-        editingShop = data
         const { data: profile } = await db.from('profiles').select('phone_whatsapp').eq('id',user.id).maybeSingle()
         defaultWhatsapp = data.whatsapp || profile?.phone_whatsapp || ''
-        editingShop.whatsapp = defaultWhatsapp
         const { data: savedCategories } = await db.from('categories').select('name').eq('shop_id',q.shop).order('sort_order')
         shopCategories = (savedCategories || []).map(category => category.name).join(', ')
-        editingShop.categories = shopCategories
+        editingShop = {...data,whatsapp:defaultWhatsapp,categories:shopCategories}
       } else if (type === 'shop') {
         const { data: profile } = await db.from('profiles').select('phone_whatsapp').eq('id',user.id).maybeSingle()
         defaultWhatsapp = profile?.phone_whatsapp || ''
@@ -165,12 +214,14 @@ export default async function Section({ params, searchParams }: Props) {
           {type === 'request' && <><label>Request type<select name="type">{['kabaza_ride','intercity_lift','parcel','cargo_1t','cargo_2t','cargo_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
             <label>Needed at<input type="datetime-local" name="needed" required/></label></>}
           {(type === 'vehicle' || type === 'request') && <><label>Origin<input name="origin" required/></label><label>Destination<input name="destination" required/></label></>}
-          {<label>Price (MWK)<input name="price" type="number" min="1" required/></label>}
+          {type === 'vehicle' && <label>Price (MWK)<input name="price" type="number" min="1" required/></label>}
+          {type === 'request' && <><label>Passengers (where applicable)<input name="passengers" type="number" min="1" max="20" defaultValue="1"/></label>
+            <label>Proposed price (MWK, optional)<input name="price" type="number" min="1"/></label></>}
           {type !== 'vehicle' && <label>Description<textarea name="description"/></label>}
           {type !== 'request' && <PhotoInput label="Photo (optional)"/>}
           <button className="primary">Publish</button>
         </form>}</>
     }
   } else notFound()
-  return <Frame full={full}>{content}</Frame>
+  return <Frame full={full} searchValue={searchValue} initialUser={frameUser}>{content}</Frame>
 }

@@ -31,7 +31,7 @@ export function InstallAppBanner() {
     }
     function onInstalled() {
       setVisible(false)
-      setMessage('Doorstep is installed.')
+      setMessage('DoorStep is installed.')
     }
 
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
@@ -48,7 +48,7 @@ export function InstallAppBanner() {
       prompt.current = null
       await event.prompt()
       const choice = await event.userChoice
-      setMessage(choice.outcome === 'accepted' ? 'Doorstep is being installed.' : 'You can install Doorstep later from your browser menu.')
+      setMessage(choice.outcome === 'accepted' ? 'DoorStep is being installed.' : 'You can install DoorStep later from your browser menu.')
       if (choice.outcome === 'accepted') setVisible(false)
       return
     }
@@ -60,9 +60,9 @@ export function InstallAppBanner() {
 
   if (!visible) return null
 
-  return <aside className="install-banner" aria-label="Install Doorstep">
+  return <aside className="install-banner" aria-label="Install DoorStep">
     <span className="install-banner-icon" aria-hidden="true">↓</span>
-    <span className="install-banner-copy"><strong>Install Doorstep</strong><small>Add it to your home screen for quick access.</small>
+    <span className="install-banner-copy"><strong>Install DoorStep</strong><small>Add it to your home screen for quick access.</small>
       {message && <small role="status">{message}</small>}</span>
     <button type="button" className="primary install-banner-button" onClick={() => void install()}>Install</button>
   </aside>

@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-export function Share({ title = 'Doorstep', description = 'View it on Doorstep.', url }: { title?: string; description?: string; url?: string }) {
+export function Share({ title = 'DoorStep', description = 'View it on DoorStep.', url }: { title?: string; description?: string; url?: string }) {
   const [message, setMessage] = useState('')
   async function share() {
     const target = new URL(url || window.location.href, window.location.origin).toString()
