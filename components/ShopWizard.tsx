@@ -12,18 +12,16 @@ export type ShopDraft = {
   location?: string
   story?: string
   tagline?: string
-  shop_type?: string
   phone?: string | null
   whatsapp?: string | null
   email?: string | null
   show_phone?: boolean
   show_whatsapp?: boolean
   show_email?: boolean
-  sourcing_note?: string
   categories?: string
 }
 
-const steps = ['Basics', 'Look and story', 'Contact', 'Categories', 'Products or sourcing', 'Review']
+const steps = ['Basics', 'Look and story', 'Contact', 'Categories', 'Review']
 
 export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
   const formRef = useRef<HTMLFormElement>(null)
@@ -112,11 +110,6 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
       <label>Categories<input name="categories" defaultValue={initial?.categories || ''} maxLength={600} placeholder="Fashion, Crafts, Fresh food"/></label>
     </section>
     <section hidden={step !== 4}>
-      <h2>Products or sourcing</h2>
-      <p>You can publish a shop before adding products, then add products from the seller dashboard.</p>
-      <label>What do you sell or source?<textarea name="sourcing_note" defaultValue={initial?.sourcing_note || ''} maxLength={1000} rows={4} placeholder="Optional details for customers"/></label>
-    </section>
-    <section hidden={step !== 5}>
       <h2>Review and publish</h2>
       <p>Check the basics, contact visibility and categories. Your shop will appear in public search only after administrator approval. Approved shops remain public while you edit them.</p>
       <p>At least one contact method and one category are required. Products can be added later.</p>

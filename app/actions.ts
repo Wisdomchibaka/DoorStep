@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import type { Database } from '@/src/types/database'
-import { placeMarketplaceSale } from '@/lib/marketplace/checkout'
 
 type Enums = Database['public']['Enums']
 
@@ -54,34 +53,12 @@ export async function perform(form: FormData) {
       if (!id) throw new Error('Missing product.')
       const qty = number(form,'quantity')
       const variantId = value(form,'variant_id')
-      const listingId = value(form,'listing_id')
       if (variantId && !uuid(variantId)) throw new Error('Choose a valid product option.')
-      if (listingId && !uuid(listingId)) throw new Error('Choose a valid shop listing.')
-      if (listingId) {
-        if (variantId) throw new Error('Product options are not available for this shop listing yet.')
-        const { data: listing, error: listingError } = await supabase.from('stage_d_retail_listings')
-          .select('listing_id,product_id,stock,min_order_qty').eq('listing_id',listingId).maybeSingle()
-        if (listingError || !listing || listing.product_id !== id) throw new Error('This shop listing is no longer available.')
-        const minimum = listing.min_order_qty || 1
-        if (qty < minimum) throw new Error('The minimum order is '+minimum+'.')
-        if (qty > listing.stock) throw new Error('There is not enough stock for that listing.')
-        const { data: existing, error: readError } = await supabase.from('cart_items')
-          .select('id,qty').eq('user_id',user.id).eq('market_listing_id',listingId).is('variant_id',null).maybeSingle()
-        if (readError) throw readError
-        if (existing && existing.qty+qty > listing.stock) throw new Error('There is not enough stock for that listing in your bag.')
-        const result = existing
-          ? await supabase.from('cart_items').update({qty:existing.qty+qty}).eq('id',existing.id)
-          : await supabase.from('cart_items').insert({user_id:user.id,product_id:id,market_listing_id:listingId,variant_id:null,qty})
-        if (result.error) throw result.error
-        const returnTo = value(form,'returnTo')
-        destination = /^\/products\/[0-9a-f-]{36}(\?listing=[0-9a-f-]{36})?$/i.test(returnTo) ? returnTo : '/cart'
-      } else {
       const [{ data: product, error: productError },{ data: variants, error: variantsError }] = await Promise.all([
-        supabase.from('products').select('id,stock,min_order_qty,unit').eq('id',id).eq('status','active').eq('resale_paused',false).maybeSingle(),
+        supabase.from('products').select('id,stock').eq('id',id).eq('status','active').maybeSingle(),
         supabase.from('product_variants').select('id,stock').eq('product_id',id)
       ])
       if (productError || variantsError || !product) throw new Error('This product is no longer available.')
-      if (qty < product.min_order_qty) throw new Error('The minimum order is '+product.min_order_qty+' '+product.unit+'.')
       if (variantId) {
         const variant = variants?.find(row => row.id === variantId)
         if (!variant) throw new Error('This product option is no longer available.')
@@ -102,7 +79,6 @@ export async function perform(form: FormData) {
       if (result.error) throw result.error
       const returnTo = value(form,'returnTo')
       destination = /^\/products\/[0-9a-f-]{36}$/i.test(returnTo) ? returnTo : '/cart'
-      }
     } else if (action === 'removeCart') {
       const { error } = await supabase.from('cart_items').delete().eq('id',id).eq('user_id',user.id)
       if (error) throw error
@@ -110,11 +86,8 @@ export async function perform(form: FormData) {
     } else if (action === 'order') {
       const key = value(form,'key')
       if (!uuid(key)) throw new Error('Invalid checkout key.')
-      const handled = await placeMarketplaceSale(supabase,user.id,id,value(form,'address'),key,Number(value(form,'expected_total')))
-      if (!handled) {
-        const { error } = await supabase.rpc('place_order',{p_shop:id,p_address:{address:value(form,'address')},p_method:'pay_on_delivery',p_key:key})
-        if (error) throw error
-      }
+      const { error } = await supabase.rpc('place_order',{p_shop:id,p_address:{address:value(form,'address')},p_method:'pay_on_delivery',p_key:key})
+      if (error) throw error
       destination = '/orders'
     } else if (action === 'book') {
       const { data: job, error } = await supabase.rpc('book_listing',{p_listing:id,p_qty:number(form,'quantity')})
@@ -166,18 +139,6 @@ export async function perform(form: FormData) {
       const { error } = await supabase.rpc('advance_order',{p_order:id,p_stage:stage as Enums['order_stage']})
       if (error) throw error
       destination = '/orders/'+id
-    } else if (action === 'supplierDecision') {
-      const decision = value(form,'decision')
-      if (!['accept','reject'].includes(decision)) throw new Error('Choose whether to accept or reject the wholesale order.')
-      const { error } = await supabase.rpc('respond_to_supplier_order',{p_order:id,p_accept:decision === 'accept'})
-      if (error) throw error
-      destination = '/orders/'+id
-    } else if (action === 'publishResale') {
-      const shop = value(form,'shop')
-      if (!uuid(shop)) throw new Error('Select your shop.')
-      const { error } = await supabase.rpc('publish_resale_listing',{p_product:id})
-      if (error) throw error
-      destination = '/products/'+id
     } else if (action === 'shipment') {
       const file = form.get('receipt')
       if (!(file instanceof File) || !['image/jpeg','image/png','image/webp'].includes(file.type) || file.size < 1 || file.size > 150000)
@@ -216,7 +177,6 @@ export async function perform(form: FormData) {
       const slug = (slugName || 'shop')+'-'+crypto.randomUUID().slice(0,8)
       const logo = await uploadPhoto(supabase,form,user.id,'shop-media')
       const cover = await uploadPhoto(supabase,form,user.id,'shop-media','cover')
-      const shopType = 'retail'
       const categories = [...new Set(value(form,'categories').split(',').map(category => category.trim()).filter(Boolean))]
       if (!categories.length) throw new Error('Add at least one shop category.')
       if (categories.length > 20 || categories.some(category => category.length > 60)) throw new Error('Use up to 20 categories, each 60 characters or fewer.')
@@ -233,9 +193,9 @@ export async function perform(form: FormData) {
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.')
       const details = {
         name, location:value(form,'location'), story:value(form,'description'), tagline:value(form,'tagline'),
-        shop_type:shopType, phone:phone || null, whatsapp:whatsapp || null, email:email || null,
+        phone:phone || null, whatsapp:whatsapp || null, email:email || null,
         show_phone:value(form,'show_phone') === 'on', show_whatsapp:true,
-        show_email:value(form,'show_email') === 'on', sourcing_note:value(form,'sourcing_note')
+        show_email:value(form,'show_email') === 'on'
       }
       const result = action === 'updateShop'
         ? await supabase.from('shops').update({ ...details, ...(logo ? {logo_url:logo} : {}), ...(cover ? {cover_url:cover} : {}) }).eq('id',id).select('id').single()
@@ -270,58 +230,10 @@ export async function perform(form: FormData) {
       const { error } = await supabase.rpc('set_shop_status',{p_shop:id,p_status:status})
       if (error) throw error
       destination = '/shops/'+id
-    } else if (action === 'resalePermission') {
-      if (!uuid(id)) throw new Error('Select a valid product.')
-      const enabled = value(form,'enabled') === 'true'
-      const { data: product, error: readError } = await supabase.from('products').select('id,shop_id').eq('id',id).maybeSingle()
-      if (readError || !product) throw new Error('Product not found.')
-      const { data: shop } = await supabase.from('shop_owner_details').select('id,owner_id,shop_type').eq('id',product.shop_id).eq('owner_id',user.id).maybeSingle()
-      if (!shop || shop.shop_type !== 'wholesale') throw new Error('Only your wholesale shop can change resale permission.')
-      const { error } = await supabase.from('products').update({allow_resale:enabled}).eq('id',id).eq('shop_id',shop.id)
-      if (error) throw error
-      destination = '/shops/'+shop.id
-    } else if (action === 'resale') {
-      const sourceProduct = value(form,'source_product')
-      const resellerShop = value(form,'shop')
-      if (!uuid(sourceProduct) || !uuid(resellerShop)) throw new Error('Choose a wholesale product and one of your shops.')
-      const price = number(form,'price')
-      const stock = Number(value(form,'stock'))
-      if (!Number.isSafeInteger(stock) || stock < 0 || stock > 1000000000) throw new Error('Enter a valid resale stock quantity.')
-      const fulfillment = value(form,'fulfillment')
-      if (!['hold_stock','order_on_request'].includes(fulfillment)) throw new Error('Choose how you will fulfill orders.')
-      const tiersMin = form.getAll('tier_min_qty').map(item => String(item).trim())
-      const tiersPrice = form.getAll('tier_price').map(item => String(item).trim())
-      const tiers = tiersMin.flatMap((min,index) => {
-        const priceValue = tiersPrice[index] || ''
-        if (!min && !priceValue) return []
-        const min_qty = Number(min), price_mwk = Number(priceValue)
-        if (!Number.isSafeInteger(min_qty) || min_qty <= 1 || min_qty > 1000000000 || !Number.isSafeInteger(price_mwk) || price_mwk < 1 || price_mwk > 1000000000)
-          throw new Error('Enter complete valid resale bulk prices.')
-        return [{min_qty,price_mwk}]
-      })
-      if (new Set(tiers.map(tier => tier.min_qty)).size !== tiers.length) throw new Error('Resale bulk quantities must be unique.')
-      const sourceVariantIds = form.getAll('source_variant_id').map(item => String(item))
-      const variantPrices = form.getAll('variant_price').map(item => Number(item))
-      const variantStocks = form.getAll('variant_stock').map(item => Number(item))
-      if (sourceVariantIds.length !== variantPrices.length || sourceVariantIds.length !== variantStocks.length || sourceVariantIds.length > 20)
-        throw new Error('Enter a price and stock quantity for every product option.')
-      const variants = sourceVariantIds.map((source_variant_id,index) => ({source_variant_id,price_mwk:variantPrices[index],stock:variantStocks[index]}))
-      if (variants.some(v => !uuid(v.source_variant_id) || !Number.isSafeInteger(v.price_mwk) || v.price_mwk < 1 || v.price_mwk > 1000000000 || !Number.isSafeInteger(v.stock) || v.stock < 0 || v.stock > 1000000000))
-        throw new Error('Enter valid prices and stock for every product option.')
-      const { data: created, error } = await supabase.rpc('create_resale_listing',{
-        p_source_product:sourceProduct,p_reseller_shop:resellerShop,p_price:price,p_stock:stock,
-        p_fulfillment:fulfillment as Enums['resale_fulfillment_mode'],p_show_supplier:value(form,'show_supplier') === 'on',p_tiers:tiers,p_variants:variants
-      })
-      if (error || !created) throw error || new Error('Could not save your resale listing.')
-      if (value(form,'publish') === 'true') {
-        const { error: publishError } = await supabase.rpc('publish_resale_listing',{p_product:created})
-        if (publishError) throw publishError
-        destination = '/products/'+created
-      } else destination = '/shops/'+resellerShop
     } else if (action === 'product') {
       const shop = value(form,'shop')
       if (!uuid(shop)) throw new Error('Select a shop.')
-      const { data: ownedShop, error: shopError } = await supabase.from('shop_owner_details').select('id,shop_type').eq('id',shop).eq('owner_id',user.id).maybeSingle()
+      const { data: ownedShop, error: shopError } = await supabase.from('shop_owner_details').select('id').eq('id',shop).eq('owner_id',user.id).maybeSingle()
       if (shopError || !ownedShop) throw new Error('Choose one of your shops to publish this product.')
       const title = value(form,'title')
       if (!title || title.length > 180) throw new Error('Enter a product name up to 180 characters.')
@@ -329,14 +241,7 @@ export async function perform(form: FormData) {
       if (description.length > 3000) throw new Error('Product descriptions must be at most 3,000 characters.')
       const price = number(form,'price')
       const unit = value(form,'unit') || 'item'
-      const minOrderQty = Number(value(form,'min_order_qty') || '1')
-      const allowResale = value(form,'allow_resale') === 'on'
-      const minResalePrice = value(form,'min_resale_price') ? Number(value(form,'min_resale_price')) : null
-      if (!unit.trim() || unit.length > 40 || !Number.isSafeInteger(minOrderQty) || minOrderQty < 1 || minOrderQty > 1000000000)
-        throw new Error('Enter a valid unit and minimum order quantity.')
-      if (allowResale && ownedShop.shop_type !== 'wholesale') throw new Error('Only wholesale shops can offer products for resale.')
-      if (minResalePrice !== null && (!Number.isSafeInteger(minResalePrice) || minResalePrice < 1 || minResalePrice > 1000000000))
-        throw new Error('Enter a valid minimum resale price.')
+      if (!unit.trim() || unit.length > 40) throw new Error('Enter a valid unit.')
       const rawStock = Number(value(form,'stock'))
       if (!Number.isSafeInteger(rawStock) || rawStock < 0 || rawStock > 1000000000) throw new Error('Enter a valid stock quantity.')
       const hasVariants = value(form,'has_variants') === 'true'
@@ -344,18 +249,6 @@ export async function perform(form: FormData) {
       const variantPrices = form.getAll('variant_price').map(item => String(item).trim())
       const variantStocks = form.getAll('variant_stock').map(item => String(item).trim())
       const variants = variantLabels.map((label,index) => ({label,price_mwk:Number(variantPrices[index]),stock:Number(variantStocks[index])}))
-      const tierMins = form.getAll('tier_min_qty').map(item => String(item).trim())
-      const tierPrices = form.getAll('tier_price').map(item => String(item).trim())
-      if (tierMins.length !== tierPrices.length || tierMins.length > 20) throw new Error('Add up to 20 complete bulk prices.')
-      const tiers = tierMins.flatMap((min,index) => {
-        const tierPrice = tierPrices[index]
-        if (!min && !tierPrice) return []
-        const min_qty = Number(min), price_mwk = Number(tierPrice)
-        if (!Number.isSafeInteger(min_qty) || min_qty <= minOrderQty || min_qty > 1000000000 || !Number.isSafeInteger(price_mwk) || price_mwk < 1 || price_mwk > 1000000000)
-          throw new Error('Bulk price quantities must exceed the minimum order and include a valid price.')
-        return [{min_qty,price_mwk}]
-      })
-      if (new Set(tiers.map(tier => tier.min_qty)).size !== tiers.length) throw new Error('Bulk price quantities must be unique.')
       if (hasVariants && (variantLabels.length !== variantPrices.length || variantLabels.length !== variantStocks.length || !variants.length || variants.length > 20 || variants.some(variant => !variant.label || variant.label.length > 80 || !Number.isSafeInteger(variant.price_mwk) || variant.price_mwk < 1 || variant.price_mwk > 1000000000 || !Number.isSafeInteger(variant.stock) || variant.stock < 0 || variant.stock > 1000000000)))
         throw new Error('Add up to 20 complete options with a name, price and valid stock count.')
       if (hasVariants && new Set(variants.map(variant => variant.label.toLocaleLowerCase())).size !== variants.length) throw new Error('Option names must be unique.')
@@ -375,7 +268,7 @@ export async function perform(form: FormData) {
       }
       const photoFiles = Array.from({length:8},(_,index) => form.get('photo_'+index)).filter(file => file instanceof File && file.size > 0)
       if (photoFiles.length > 8) throw new Error('Add no more than eight product photos.')
-      const { data: product, error } = await supabase.from('products').insert({shop_id:shop,category_id:categoryId,title,description,price_mwk:price,stock:rawStock,status:'draft',unit:unit.trim(),min_order_qty:minOrderQty,allow_resale:allowResale,min_resale_price_mwk:minResalePrice}).select('id').single()
+      const { data: product, error } = await supabase.from('products').insert({shop_id:shop,category_id:categoryId,title,description,price_mwk:price,stock:rawStock,status:'draft',unit:unit.trim()}).select('id').single()
       if (error || !product) throw error || new Error('Could not create product.')
       cleanupProductId = product.id
       const photos: {product_id:string;url:string;sort_order:number}[] = []
@@ -390,10 +283,6 @@ export async function perform(form: FormData) {
       if (hasVariants) {
         const { error: variantError } = await supabase.from('product_variants').insert(variants.map(variant => ({product_id:product.id,...variant})))
         if (variantError) throw variantError
-      }
-      if (tiers.length) {
-        const { error: tierError } = await supabase.from('product_price_tiers').insert(tiers.map(tier => ({product_id:product.id,...tier})))
-        if (tierError) throw tierError
       }
       const { data: published, error: publishError } = await supabase.from('products').update({status:'active'}).eq('id',product.id).eq('shop_id',shop).select('id').single()
       if (publishError) throw publishError
@@ -444,17 +333,17 @@ export async function perform(form: FormData) {
   redirect(destination)
 }
 
-export async function mergeGuestBag(entries: Array<{ productId: string, variantId?: string | null, listingId?: string | null, quantity: number }>) {
+export async function mergeGuestBag(entries: Array<{ productId: string, variantId?: string | null, quantity: number }>) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user || !Array.isArray(entries)) return false
   const valid = entries.slice(0,50).filter(entry => entry && uuid(entry.productId) && (!entry.variantId || uuid(entry.variantId))
-    && (!entry.listingId || uuid(entry.listingId)) && Number.isSafeInteger(entry.quantity) && entry.quantity > 0)
+    && Number.isSafeInteger(entry.quantity) && entry.quantity > 0)
   if (!valid.length) return false
-  const legacyIds = [...new Set(valid.filter(entry => !entry.listingId).map(entry => entry.productId))]
+  const productIds = [...new Set(valid.map(entry => entry.productId))]
   const [{ data: products, error: productsError },{ data: variants, error: variantsError }] = await Promise.all([
-    legacyIds.length ? supabase.from('products').select('id,stock').in('id',legacyIds).eq('status','active') : Promise.resolve({data:[],error:null}),
-    legacyIds.length ? supabase.from('product_variants').select('id,product_id,stock').in('product_id',legacyIds) : Promise.resolve({data:[],error:null})
+    supabase.from('products').select('id,stock').in('id',productIds).eq('status','active'),
+    supabase.from('product_variants').select('id,product_id,stock').in('product_id',productIds)
   ])
   if (productsError || variantsError || !products || !variants) return false
   const productMap = new Map(products.map(product => [product.id,product]))
@@ -462,61 +351,47 @@ export async function mergeGuestBag(entries: Array<{ productId: string, variantI
     const variantId = entry.variantId || null
     let stockAvailable: number | undefined
     let existingQuery = supabase.from('cart_items').select('id,qty').eq('user_id',user.id)
-    if (entry.listingId) {
-      if (variantId) continue
-      const { data: listing, error } = await supabase.from('stage_d_retail_listings')
-        .select('listing_id,product_id,stock').eq('listing_id',entry.listingId).maybeSingle()
-      if (error) return false
-      if (!listing || listing.product_id !== entry.productId) continue
-      stockAvailable = listing.stock
-      existingQuery = existingQuery.eq('market_listing_id',entry.listingId).is('variant_id',null)
-    } else {
-      const product = productMap.get(entry.productId)
-      if (!product) continue
-      const productVariants = variants.filter(variant => variant.product_id === entry.productId)
-      if (variantId) {
-        const variant = productVariants.find(row => row.id === variantId)
-        if (!variant) continue
-        stockAvailable = variant.stock
-      } else if (productVariants.length) continue
-      else stockAvailable = product.stock
-      existingQuery = existingQuery.eq('product_id',entry.productId)
-      existingQuery = variantId ? existingQuery.eq('variant_id',variantId) : existingQuery.is('variant_id',null)
-    }
+    const product = productMap.get(entry.productId)
+    if (!product) continue
+    const productVariants = variants.filter(variant => variant.product_id === entry.productId)
+    if (variantId) {
+      const variant = productVariants.find(row => row.id === variantId)
+      if (!variant) continue
+      stockAvailable = variant.stock
+    } else if (productVariants.length) continue
+    else stockAvailable = product.stock
+    existingQuery = existingQuery.eq('product_id',entry.productId)
+    existingQuery = variantId ? existingQuery.eq('variant_id',variantId) : existingQuery.is('variant_id',null)
     const { data: existing, error: readError } = await existingQuery.maybeSingle()
     if (readError) return false
     const qty = Math.min(1000000000,entry.quantity)
     if (stockAvailable === undefined || qty > stockAvailable || existing && existing.qty+qty > stockAvailable) continue
     const result = existing
       ? await supabase.from('cart_items').update({qty:Math.min(1000000000,existing.qty+qty)}).eq('id',existing.id)
-      : await supabase.from('cart_items').insert({user_id:user.id,product_id:entry.productId,market_listing_id:entry.listingId || null,variant_id:variantId,qty})
+      : await supabase.from('cart_items').insert({user_id:user.id,product_id:entry.productId,variant_id:variantId,qty})
     if (result.error) return false
   }
   revalidatePath('/', 'layout')
   return true
 }
 
-export async function setBagQuantity(productId: string, quantity: number, variantId: string | null = null, listingId: string | null = null) {
+export async function setBagQuantity(productId: string, quantity: number, variantId: string | null = null) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user || !uuid(productId) || (variantId && !uuid(variantId)) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000000) return
-  if (listingId && (!uuid(listingId) || variantId)) return
   let query = supabase.from('cart_items').update({qty:quantity}).eq('user_id',user.id)
-  if (listingId) query = query.eq('market_listing_id',listingId)
-  else query = query.eq('product_id',productId)
+  query = query.eq('product_id',productId)
   query = variantId ? query.eq('variant_id',variantId) : query.is('variant_id',null)
   const { error } = await query
   if (!error) revalidatePath('/', 'layout')
 }
 
-export async function removeBagItem(productId: string, variantId: string | null = null, listingId: string | null = null) {
+export async function removeBagItem(productId: string, variantId: string | null = null) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user || !uuid(productId) || (variantId && !uuid(variantId))) return
-  if (listingId && (!uuid(listingId) || variantId)) return
   let query = supabase.from('cart_items').delete().eq('user_id',user.id)
-  if (listingId) query = query.eq('market_listing_id',listingId)
-  else query = query.eq('product_id',productId)
+  query = query.eq('product_id',productId)
   query = variantId ? query.eq('variant_id',variantId) : query.is('variant_id',null)
   const { error } = await query
   if (!error) revalidatePath('/', 'layout')

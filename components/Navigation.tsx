@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 
 const tabs = [['Shop','/shop','▦'],['Travel','/travel','↗'],['+','','+'],['Orders','/orders','▤'],['Me','/me','◯']]
-export function Navigation({ marketplace = false }: { marketplace?: boolean }) {
+export function Navigation() {
   const path = usePathname()
   const [open, setOpen] = useState(false)
   return <>

@@ -5,7 +5,7 @@ import { perform } from '@/app/actions'
 import { PhotoInput } from '@/components/PhotoInput'
 import { displayShopName } from '@/lib/brand'
 
-type ShopOption = { id: string; name: string; shop_type?: string }
+type ShopOption = { id: string; name: string }
 
 const steps = ['Details', 'Price and stock', 'Photos', 'Review']
 
@@ -15,10 +15,7 @@ export function ProductWizard({ shops, defaultShopId = '' }: { shops: ShopOption
   const [withVariants, setWithVariants] = useState(false)
   const [variantRows, setVariantRows] = useState([0])
   const [nextRow, setNextRow] = useState(1)
-  const [tierRows, setTierRows] = useState([0])
-  const [nextTier, setNextTier] = useState(1)
   const [selectedShopId, setSelectedShopId] = useState(defaultShopId)
-  const selectedShop = shops.find(shop => shop.id === selectedShopId)
   function continueStep() {
     const section = formRef.current?.querySelectorAll('section')[step]
     const invalid = section ? Array.from(section.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>('input,select,textarea')).find(field => !field.checkValidity()) : null
@@ -39,7 +36,7 @@ export function ProductWizard({ shops, defaultShopId = '' }: { shops: ShopOption
     <section hidden={step !== 0}>
       <h2>Product details</h2>
       <label>Shop<select name="shop" required value={selectedShopId} onChange={event => setSelectedShopId(event.target.value)} disabled={!shops.length}>
-        <option value="" disabled>Select your shop</option>{shops.map(shop => <option value={shop.id} key={shop.id}>{displayShopName(shop.name)} · {shop.shop_type || 'retail'}</option>)}
+        <option value="" disabled>Select your shop</option>{shops.map(shop => <option value={shop.id} key={shop.id}>{displayShopName(shop.name)}</option>)}
       </select></label>
       <label>Product name<input name="title" required maxLength={180} placeholder="e.g. Chitenje fabric"/></label>
       <label>Category<input name="category" maxLength={60} placeholder="e.g. Fashion"/></label>
@@ -49,7 +46,6 @@ export function ProductWizard({ shops, defaultShopId = '' }: { shops: ShopOption
       <h2>Price and stock</h2>
       <label>Base price (MWK)<input name="price" type="number" min="1" max="1000000000" required/></label>
       <label>Sold by<input name="unit" maxLength={40} defaultValue="item" placeholder="item, kg, box, litre" required/></label>
-      <label>Minimum order quantity<input name="min_order_qty" type="number" min="1" max="1000000000" defaultValue="1" required/></label>
       <label>Stock<input name="stock" type="number" min="0" max="1000000000" defaultValue="0" required/></label>
       <p className="muted">If you add options below, enter stock and a price for each option. Otherwise, set the product stock above.</p>
       <label className="check-row"><input type="checkbox" checked={withVariants} onChange={event => setWithVariants(event.target.checked)}/> This product has options such as size, color or pack size</label>

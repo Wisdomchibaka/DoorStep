@@ -40,7 +40,6 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          market_listing_id: string | null
           product_id: string
           qty: number
           updated_at: string
@@ -51,7 +50,6 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
-          market_listing_id?: string | null
           product_id: string
           qty: number
           updated_at?: string
@@ -61,7 +59,6 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
-          market_listing_id?: string | null
           product_id?: string
           qty?: number
           updated_at?: string
@@ -424,7 +421,6 @@ export type Database = {
           product_id: string | null
           product_title: string
           qty: number
-          resale_order_item_id: string | null
           unit_price_mwk: number
           updated_at: string
           variant_id: string | null
@@ -438,7 +434,6 @@ export type Database = {
           product_id?: string | null
           product_title: string
           qty: number
-          resale_order_item_id?: string | null
           unit_price_mwk: number
           updated_at?: string
           variant_id?: string | null
@@ -451,7 +446,6 @@ export type Database = {
           product_id?: string | null
           product_title?: string
           qty?: number
-          resale_order_item_id?: string | null
           unit_price_mwk?: number
           updated_at?: string
           variant_id?: string | null
@@ -480,13 +474,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "order_items_resale_order_item_id_fkey"
-            columns: ["resale_order_item_id"]
-            isOneToOne: false
-            referencedRelation: "order_items"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "order_items_variant_id_fkey"
             columns: ["variant_id"]
             isOneToOne: false
@@ -503,14 +490,11 @@ export type Database = {
           created_at: string
           delivery_fee_mwk: number
           id: string
-          order_kind: string
-          parent_order_id: string | null
           payment_method: Database["public"]["Enums"]["payment_method"]
           payment_status: Database["public"]["Enums"]["payment_status"]
           shop_id: string
           status: Database["public"]["Enums"]["order_stage"]
           subtotal_mwk: number
-          supplier_acceptance: string
           total_mwk: number | null
           updated_at: string
         }
@@ -522,14 +506,11 @@ export type Database = {
           created_at?: string
           delivery_fee_mwk?: number
           id?: string
-          order_kind?: string
-          parent_order_id?: string | null
           payment_method: Database["public"]["Enums"]["payment_method"]
           payment_status?: Database["public"]["Enums"]["payment_status"]
           shop_id: string
           status?: Database["public"]["Enums"]["order_stage"]
           subtotal_mwk: number
-          supplier_acceptance?: string
           total_mwk?: never
           updated_at?: string
         }
@@ -540,14 +521,11 @@ export type Database = {
           created_at?: string
           delivery_fee_mwk?: number
           id?: string
-          order_kind?: string
-          parent_order_id?: string | null
           payment_method?: Database["public"]["Enums"]["payment_method"]
           payment_status?: Database["public"]["Enums"]["payment_status"]
           shop_id?: string
           status?: Database["public"]["Enums"]["order_stage"]
           subtotal_mwk?: number
-          supplier_acceptance?: string
           total_mwk?: never
           updated_at?: string
         }
@@ -557,13 +535,6 @@ export type Database = {
             columns: ["buyer_id"]
             isOneToOne: false
             referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "orders_parent_order_id_fkey"
-            columns: ["parent_order_id"]
-            isOneToOne: false
-            referencedRelation: "orders"
             referencedColumns: ["id"]
           },
           {
@@ -727,49 +698,6 @@ export type Database = {
           },
         ]
       }
-      product_price_tiers: {
-        Row: {
-          created_at: string
-          id: string
-          min_qty: number
-          price_mwk: number
-          product_id: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          id?: string
-          min_qty: number
-          price_mwk: number
-          product_id: string
-          updated_at?: string
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          min_qty?: number
-          price_mwk?: number
-          product_id?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "product_price_tiers_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "product_storefront"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "product_price_tiers_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       product_reviews: {
         Row: {
           buyer_id: string
@@ -843,7 +771,6 @@ export type Database = {
           label: string
           price_mwk: number
           product_id: string
-          source_variant_id: string | null
           stock: number
           updated_at: string
         }
@@ -854,7 +781,6 @@ export type Database = {
           label: string
           price_mwk: number
           product_id: string
-          source_variant_id?: string | null
           stock?: number
           updated_at?: string
         }
@@ -864,7 +790,6 @@ export type Database = {
           label?: string
           price_mwk?: number
           product_id?: string
-          source_variant_id?: string | null
           stock?: number
           updated_at?: string
         }
@@ -883,31 +808,16 @@ export type Database = {
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "product_variants_source_variant_id_fkey"
-            columns: ["source_variant_id"]
-            isOneToOne: false
-            referencedRelation: "product_variants"
-            referencedColumns: ["id"]
-          },
         ]
       }
       products: {
         Row: {
-          allow_resale: boolean
           category_id: string | null
           created_at: string
           description: string
           id: string
-          min_order_qty: number
-          min_resale_price_mwk: number | null
           price_mwk: number
-          resale_fulfillment: Database["public"]["Enums"]["resale_fulfillment_mode"]
-          resale_paused: boolean
           shop_id: string
-          show_supplier: boolean
-          source_product_id: string | null
-          source_shop_id: string | null
           status: Database["public"]["Enums"]["product_status"]
           stock: number
           title: string
@@ -916,20 +826,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          allow_resale?: boolean
           category_id?: string | null
           created_at?: string
           description?: string
           id?: string
-          min_order_qty?: number
-          min_resale_price_mwk?: number | null
           price_mwk: number
-          resale_fulfillment?: Database["public"]["Enums"]["resale_fulfillment_mode"]
-          resale_paused?: boolean
           shop_id: string
-          show_supplier?: boolean
-          source_product_id?: string | null
-          source_shop_id?: string | null
           status?: Database["public"]["Enums"]["product_status"]
           stock?: number
           title: string
@@ -937,20 +839,12 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          allow_resale?: boolean
           category_id?: string | null
           created_at?: string
           description?: string
           id?: string
-          min_order_qty?: number
-          min_resale_price_mwk?: number | null
           price_mwk?: number
-          resale_fulfillment?: Database["public"]["Enums"]["resale_fulfillment_mode"]
-          resale_paused?: boolean
           shop_id?: string
-          show_supplier?: boolean
-          source_product_id?: string | null
-          source_shop_id?: string | null
           status?: Database["public"]["Enums"]["product_status"]
           stock?: number
           title?: string
@@ -978,20 +872,6 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "shops"
             referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "products_source_fk"
-            columns: ["source_product_id", "source_shop_id"]
-            isOneToOne: false
-            referencedRelation: "product_storefront"
-            referencedColumns: ["id", "shop_id"]
-          },
-          {
-            foreignKeyName: "products_source_fk"
-            columns: ["source_product_id", "source_shop_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id", "shop_id"]
           },
         ]
       }
@@ -1536,12 +1416,10 @@ export type Database = {
           phone: string | null
           pinned_until: string | null
           published_at: string | null
-          shop_type: string
           show_email: boolean
           show_phone: boolean
           show_whatsapp: boolean
           slug: string
-          sourcing_note: string
           status: string
           story: string
           tagline: string
@@ -1562,12 +1440,10 @@ export type Database = {
           phone?: string | null
           pinned_until?: string | null
           published_at?: string | null
-          shop_type?: string
           show_email?: boolean
           show_phone?: boolean
           show_whatsapp?: boolean
           slug: string
-          sourcing_note?: string
           status?: string
           story?: string
           tagline?: string
@@ -1587,12 +1463,10 @@ export type Database = {
           phone?: string | null
           pinned_until?: string | null
           published_at?: string | null
-          shop_type?: string
           show_email?: boolean
           show_phone?: boolean
           show_whatsapp?: boolean
           slug?: string
-          sourcing_note?: string
           status?: string
           story?: string
           tagline?: string
@@ -1734,24 +1608,14 @@ export type Database = {
       }
       product_storefront: {
         Row: {
-          allow_resale: boolean | null
-          bulk_prices: Json | null
           category_id: string | null
           created_at: string | null
           description: string | null
           id: string | null
-          min_order_qty: number | null
-          min_resale_price_mwk: number | null
           price_mwk: number | null
-          resale_fulfillment:
-            | Database["public"]["Enums"]["resale_fulfillment_mode"]
-            | null
-          resale_paused: boolean | null
           shop_id: string | null
-          show_supplier: boolean | null
           status: Database["public"]["Enums"]["product_status"] | null
           stock: number | null
-          supplier_name: string | null
           title: string | null
           unit: string | null
           updated_at: string | null
@@ -1850,12 +1714,10 @@ export type Database = {
           owner_id: string | null
           phone: string | null
           published_at: string | null
-          shop_type: string | null
           show_email: boolean | null
           show_phone: boolean | null
           show_whatsapp: boolean | null
           slug: string | null
-          sourcing_note: string | null
           status: string | null
           story: string | null
           tagline: string | null
@@ -1873,12 +1735,10 @@ export type Database = {
           owner_id?: string | null
           phone?: never
           published_at?: string | null
-          shop_type?: string | null
           show_email?: boolean | null
           show_phone?: boolean | null
           show_whatsapp?: boolean | null
           slug?: string | null
-          sourcing_note?: string | null
           status?: string | null
           story?: string | null
           tagline?: string | null
@@ -1895,12 +1755,10 @@ export type Database = {
           owner_id?: string | null
           phone?: never
           published_at?: string | null
-          shop_type?: string | null
           show_email?: boolean | null
           show_phone?: boolean | null
           show_whatsapp?: boolean | null
           slug?: string | null
-          sourcing_note?: string | null
           status?: string | null
           story?: string | null
           tagline?: string | null
@@ -1951,19 +1809,6 @@ export type Database = {
       }
       complete_job: { Args: { p_job: string }; Returns: undefined }
       contact_for: { Args: { p_profile: string }; Returns: string }
-      create_resale_listing: {
-        Args: {
-          p_fulfillment: Database["public"]["Enums"]["resale_fulfillment_mode"]
-          p_price: number
-          p_reseller_shop: string
-          p_show_supplier: boolean
-          p_source_product: string
-          p_stock: number
-          p_tiers?: Json
-          p_variants?: Json
-        }
-        Returns: string
-      }
       fulfill_payment: {
         Args: { p_amount: number; p_payment: string; p_reference: string }
         Returns: undefined
@@ -1985,21 +1830,9 @@ export type Database = {
         }
         Returns: string
       }
-      product_price_tier: {
-        Args: { p_base: number; p_product: string; p_qty: number }
-        Returns: number
-      }
-      publish_resale_listing: {
-        Args: { p_product: string }
-        Returns: undefined
-      }
       publish_shop: { Args: { p_shop: string }; Returns: undefined }
       reply_review: {
         Args: { p_reply: string; p_review: string }
-        Returns: undefined
-      }
-      respond_to_supplier_order: {
-        Args: { p_accept: boolean; p_order: string }
         Returns: undefined
       }
       review_shipment: {
@@ -2073,7 +1906,6 @@ export type Database = {
         | "cargo_1t"
         | "cargo_2t"
         | "cargo_3t"
-      resale_fulfillment_mode: "hold_stock" | "order_on_request"
       review_tag: "on_time" | "safe" | "careful_with_goods"
       shipment_status: "pending" | "approved" | "rejected"
       vehicle_type:
@@ -2240,7 +2072,6 @@ export const Constants = {
         "cargo_2t",
         "cargo_3t",
       ],
-      resale_fulfillment_mode: ["hold_stock", "order_on_request"],
       review_tag: ["on_time", "safe", "careful_with_goods"],
       shipment_status: ["pending", "approved", "rejected"],
       vehicle_type: [
