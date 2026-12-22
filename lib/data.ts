@@ -39,13 +39,9 @@ export async function catalog(options: { query?: string, category?: string, shop
   }
   if (error || !products.length) return { error, products: [] }
   const ids = products.map(p => p.id)
-  const [{ data: photos }, { data: prices }] = await Promise.all([
-    db.from('product_photos').select('product_id,url,sort_order').in('product_id',ids).order('sort_order'),
-    db.from('product_catalog_prices').select('product_id,price_mwk').in('product_id',ids).is('variant_id',null)
-  ])
+  const { data: photos } = await db.from('product_photos').select('product_id,url,sort_order').in('product_id',ids).order('sort_order')
   return { error: !!error, products: (products || []).map(p => ({
-    ...p, price_mwk: prices?.find(x => x.product_id === p.id)?.price_mwk ?? p.price_mwk,
-    photo: photos?.find(x => x.product_id === p.id)?.url
+    ...p, photo: photos?.find(x => x.product_id === p.id)?.url
   })) }
 }
 export async function listings() {
