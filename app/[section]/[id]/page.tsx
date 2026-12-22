@@ -57,19 +57,18 @@ export default async function Detail({ params, searchParams }: {
     if (!p) notFound()
     const { data: productShop, error: productShopError } = await db.from('shops').select('status').eq('id',p.shop_id).maybeSingle()
     if (productShopError || productShop?.status !== 'published') notFound()
-    const [{ data: photos },{ data: shop },{ data: price },{ data: reviews },{ data: variants }] = await Promise.all([
+    const [{ data: photos },{ data: shop },{ data: reviews },{ data: variants }] = await Promise.all([
       db.from('product_photos').select('url').eq('product_id',id).order('sort_order'),
       db.from('shop_storefront').select('name,whatsapp').eq('id',p.shop_id).maybeSingle(),
-      db.from('product_catalog_prices').select('price_mwk').eq('product_id',id).is('variant_id',null).maybeSingle(),
       db.from('product_reviews').select('rating,comment').eq('product_id',id).eq('is_hidden',false),
       db.from('product_variants').select('id,label,price_mwk,stock').eq('product_id',id).order('created_at')
     ])
-    const startingPrice = variants?.length ? Math.min(...variants.map(variant => Number(variant.price_mwk))) : Number(price?.price_mwk ?? p.price_mwk)
+    const startingPrice = variants?.length ? Math.min(...variants.map(variant => Number(variant.price_mwk))) : Number(p.price_mwk)
     content = <>
       <div className="crumb"><Link href="/shop">Shop</Link> › {p.title}</div>
       <ProductGallery photos={photos || []} title={p.title}/>
       <Heading title={p.title}/>{error && <p className="notice">{error}</p>}
-      <p className="price">{variants?.length ? 'From '+money(startingPrice) : money(price?.price_mwk ?? p.price_mwk)}</p>
+      <p className="price">{variants?.length ? 'From '+money(startingPrice) : money(startingPrice)}</p>
       <Link className="small-link" href={'/shops/'+p.shop_id}>{shop?.name || 'View shop'} ›</Link>
       <p>{p.description}</p>
       <div className="row wrap"><AddToBag product={{product_id:id,title:p.title,price_mwk:startingPrice,photo:photos?.[0]?.url || null}} variants={variants?.map(variant => ({...variant,price_mwk:Number(variant.price_mwk)})) || []} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
