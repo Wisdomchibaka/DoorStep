@@ -22,7 +22,9 @@ const {pg_trgm}=require('@electric-sql/pglite/contrib/pg_trgm');
  `);
  const dir=path.resolve('supabase/migrations');
  const cleanup='20261223000000_remove_wholesale_warehouse.sql';
- for(const file of fs.readdirSync(dir).filter(f=>f.endsWith('.sql')&&f!==cleanup).sort()){
+ const migrations=fs.readdirSync(dir).filter(f=>f.endsWith('.sql')).sort();
+ const cleanupIndex=migrations.indexOf(cleanup);
+ for(const file of migrations.slice(0,cleanupIndex)){
   try{await db.exec(fs.readFileSync(path.join(dir,file),'utf8'));console.log('PASS',file)}
   catch(e){console.error('FAIL',file,e.message,e.code,e.detail||'');process.exitCode=1;await db.close();return}
  }
@@ -31,9 +33,17 @@ const {pg_trgm}=require('@electric-sql/pglite/contrib/pg_trgm');
  catch(e){console.error('FAIL wholesale/warehouse cleanup',e.message,e.code);process.exitCode=1;await db.close();return}
  try{await db.exec(fs.readFileSync(path.join(dir,cleanup),'utf8'));console.log('PASS cleanup migration repeat')}
  catch(e){console.error('FAIL cleanup migration repeat',e.message,e.code);process.exitCode=1;await db.close();return}
+ for(const file of migrations.slice(cleanupIndex+1)){
+  try{await db.exec(fs.readFileSync(path.join(dir,file),'utf8'));console.log('PASS',file)}
+  catch(e){console.error('FAIL',file,e.message,e.code,e.detail||'');process.exitCode=1;await db.close();return}
+ }
  if(fs.existsSync('supabase/seed.sql')){
   try{await db.exec(fs.readFileSync('supabase/seed.sql','utf8'));await db.exec(fs.readFileSync('supabase/seed.sql','utf8'));console.log('PASS seed and repeat')}
   catch(e){console.error('FAIL seed',e.message,e.code,e.detail||'');process.exitCode=1;await db.close();return}
+ }
+ if(fs.existsSync(path.join(__dirname,'storefront.cjs'))){
+  try{await require('./storefront.cjs')(db);console.log('PASS storefront data projection')}
+  catch(e){console.error('FAIL storefront data projection',e.message,e.code);process.exitCode=1;await db.close();return}
  }
  if(fs.existsSync('supabase/tests/rls_checks.sql')){
   try{await db.exec(fs.readFileSync('supabase/tests/rls_checks.sql','utf8'));console.log('PASS SQL RLS checks')}

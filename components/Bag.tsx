@@ -44,10 +44,12 @@ function saveGuestItems(items: BagItem[]) {
 const sameItem = (left: BagItem,right: Pick<BagItem,'product_id'|'variant_id'>) =>
   left.product_id === right.product_id && (left.variant_id || null) === (right.variant_id || null)
 
-export function AddToBag({ product, authenticated, returnTo, variants = [], minQuantity = 1, maxQuantity }: {
+export function AddToBag({ product, authenticated, returnTo, variants = [], minQuantity = 1, maxQuantity, compact = false }: {
   product: Omit<BagItem,'id'|'qty'>, authenticated: boolean, returnTo: string, variants?: Array<{id:string;label:string;price_mwk:number;stock:number}>, minQuantity?: number, maxQuantity?: number
+  compact?: boolean
 }) {
   const [added, setAdded] = useState(false)
+  const [addError, setAddError] = useState('')
   const [variantId, setVariantId] = useState('')
   const selectedVariant = variants?.find(variant => variant.id === variantId)
   const availableVariants = variants
@@ -60,26 +62,33 @@ export function AddToBag({ product, authenticated, returnTo, variants = [], minQ
   if (authenticated) return <form action={perform} className="inline-form">
     <input type="hidden" name="action" value="cart"/><input type="hidden" name="id" value={product.product_id}/>
     <input type="hidden" name="returnTo" value={returnTo}/><input type="hidden" name="variant_id" value={variantId}/>
+    {compact && <input type="hidden" name="quantity" value={minQuantity}/>}
     {variantSelect}
-    <label className="product-quantity">Quantity<input id="bag-quantity" aria-label="Quantity" className="qty" type="number" name="quantity" min={minQuantity} max={maxQuantity ?? 1000000000} defaultValue={minQuantity} required/></label>
-    <button className="primary" disabled={unavailable || availableVariants.length > 0 && !selectedVariant}>Add to basket</button>
+    {!compact && <label className="product-quantity">Quantity<input id="bag-quantity" aria-label="Quantity" className="qty" type="number" name="quantity" min={minQuantity} max={maxQuantity ?? 1000000000} defaultValue={minQuantity} required/></label>}
+    <button className="primary" disabled={unavailable || availableVariants.length > 0 && !selectedVariant}>{compact ? 'Add to Cart' : 'Add to basket'}</button>
   </form>
   return <div className="inline-form">
     {variantSelect}
-    <label className="product-quantity">Quantity<input id="guest-bag-quantity" aria-label="Quantity" className="qty" type="number" min={minQuantity} max={maxQuantity ?? 1000000000} defaultValue={minQuantity} required/></label>
+    {!compact && <label className="product-quantity">Quantity<input id="guest-bag-quantity" aria-label="Quantity" className="qty" type="number" min={minQuantity} max={maxQuantity ?? 1000000000} defaultValue={minQuantity} required/></label>}
     <button className="primary" onClick={event => {
-      const input = event.currentTarget.parentElement?.querySelector('input') as HTMLInputElement | null
-      if (!input?.reportValidity()) return
+      setAddError('')
+      const input = compact ? null : event.currentTarget.parentElement?.querySelector('input[type="number"]') as HTMLInputElement | null
+      if (input && !input.reportValidity()) return
       if (availableVariants.length && !selectedVariant) return
-      const quantity = Number(input.value)
+      const quantity = input ? Number(input.value) : minQuantity
       if (!Number.isSafeInteger(quantity) || quantity < minQuantity || quantity > (maxQuantity ?? 1000000000)) return
       const items = readGuestItems()
       const item = {...product,variant_id:selectedVariant?.id || null,variant_label:selectedVariant?.label || null,price_mwk:selectedVariant?.price_mwk ?? product.price_mwk}
       const current = items.find(row => sameItem(row,item))
+      if (maxQuantity !== undefined && (current?.qty || 0)+quantity > maxQuantity) {
+        setAddError(`Only ${maxQuantity} available.`)
+        return
+      }
       if (current) current.qty = Math.min(1000000000,current.qty+quantity)
       else items.push({ ...item, id:product.product_id+(selectedVariant ? ':'+selectedVariant.id : ''), qty: quantity })
       saveGuestItems(items); setAdded(true); window.setTimeout(() => setAdded(false),1800)
-    }} disabled={unavailable || availableVariants.length > 0 && !selectedVariant}>{added ? 'Added' : 'Add to basket'}</button>
+    }} disabled={unavailable || availableVariants.length > 0 && !selectedVariant}>{added ? 'Added' : compact ? 'Add to Cart' : 'Add to basket'}</button>
+    {addError && <small role="alert" className="bag-add-error">{addError}</small>}
   </div>
 }
 

@@ -5,8 +5,10 @@ import { InstallAppBanner } from './InstallAppBanner'
 import { createClient } from '@/lib/supabase/server'
 import { quoteLines } from '@/lib/pricing'
 import type { User } from '@supabase/supabase-js'
+import { StorefrontHeader } from '@/components/StorefrontHeader'
+import type { Category, StoreInfo } from '@/lib/storefront-types'
 
-export async function Frame({ children, full = false, searchValue = '', searchAction = '/search', searchPlaceholder = 'Search products and shops', searchCategory = '', initialUser }: {
+export async function Frame({ children, full = false, searchValue = '', searchAction = '/search', searchPlaceholder = 'Search products and shops', searchCategory = '', initialUser, storefront, storeCategories = [], selectedCategory = '' }: {
   children: React.ReactNode
   full?: boolean
   searchValue?: string
@@ -14,6 +16,9 @@ export async function Frame({ children, full = false, searchValue = '', searchAc
   searchPlaceholder?: string
   searchCategory?: string
   initialUser?: User | null
+  storefront?: StoreInfo
+  storeCategories?: Category[]
+  selectedCategory?: string
 }) {
   const supabase = await createClient()
   const user = initialUser === undefined ? (await supabase.auth.getUser()).data.user : initialUser
@@ -57,25 +62,29 @@ export async function Frame({ children, full = false, searchValue = '', searchAc
       })
     }
   }
-  return <div className={'shell '+(full ? 'full' : '')}>
-    <header className="top"><Link className="brand" href="/shop">DoorStep<span>·</span></Link>
-      <form className="top-search" action={searchAction} role="search">
-        <label className="sr-only" htmlFor="global-search">Search products and shops</label>
-        <input id="global-search" type="search" name="q" placeholder={searchPlaceholder} defaultValue={searchValue}/>
-        {searchCategory && <input type="hidden" name="category" value={searchCategory}/>}
-        <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
-      </form>
-      <div className="row top-actions">
-        <Bag initialItems={bagItems} authenticated={Boolean(user)} visible={!full}/>
-        <Link className="account-link" href={user ? '/me' : '/auth'} aria-label={user ? `My account, ${accountName}` : 'Sign in'}>
-          {user && (avatarUrl
-            ? <img className="account-avatar" src={avatarUrl} alt=""/>
-            : <span className="account-avatar" aria-hidden="true">{accountInitials}</span>)}
-          <span className="account-name">{user ? accountName : 'Sign in'}</span>
-        </Link>
-      </div>
-    </header>
-    <main className="content"><InstallAppBanner/>{children}</main>
+  return <div className={'shell '+(full ? 'full ' : '')+(storefront ? 'storefront-shell' : '')}>
+    {storefront
+      ? <StorefrontHeader store={storefront} categories={storeCategories} initialItems={bagItems} authenticated={Boolean(user)} user={user}
+          accountName={accountName} avatarUrl={avatarUrl} accountInitials={accountInitials} searchValue={searchValue}
+          searchAction={searchAction} searchPlaceholder={searchPlaceholder} selectedCategory={selectedCategory}/>
+      : <header className="top"><Link className="brand" href="/shop">DoorStep<span>·</span></Link>
+          <form className="top-search" action={searchAction} role="search">
+            <label className="sr-only" htmlFor="global-search">Search products and shops</label>
+            <input id="global-search" type="search" name="q" placeholder={searchPlaceholder} defaultValue={searchValue}/>
+            {searchCategory && <input type="hidden" name="category" value={searchCategory}/>}
+            <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
+          </form>
+          <div className="row top-actions">
+            <Bag initialItems={bagItems} authenticated={Boolean(user)} visible={!full}/>
+            <Link className="account-link" href={user ? '/me' : '/auth'} aria-label={user ? `My account, ${accountName}` : 'Sign in'}>
+              {user && (avatarUrl
+                ? <img className="account-avatar" src={avatarUrl} alt=""/>
+                : <span className="account-avatar" aria-hidden="true">{accountInitials}</span>)}
+              <span className="account-name">{user ? accountName : 'Sign in'}</span>
+            </Link>
+          </div>
+        </header>}
+    <main className={'content '+(storefront ? 'storefront-content' : '')}><InstallAppBanner/>{children}</main>
     <footer className="company-footer">DoorStep Technologies · <Link href="/privacy">Privacy policy</Link></footer>
     {!full && <Navigation/>}
   </div>

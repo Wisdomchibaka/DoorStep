@@ -812,6 +812,7 @@ export type Database = {
       }
       products: {
         Row: {
+          brand: string
           category_id: string | null
           created_at: string
           description: string
@@ -826,6 +827,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          brand?: string
           category_id?: string | null
           created_at?: string
           description?: string
@@ -839,6 +841,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          brand?: string
           category_id?: string | null
           created_at?: string
           description?: string
@@ -1412,6 +1415,7 @@ export type Database = {
           location: string
           logo_url: string | null
           name: string
+          opening_hours: string
           owner_id: string
           phone: string | null
           pinned_until: string | null
@@ -1424,6 +1428,8 @@ export type Database = {
           story: string
           tagline: string
           updated_at: string
+          warranty_note: string
+          pickup_note: string
           whatsapp: string | null
         }
         ComputedFields: never
@@ -1436,6 +1442,7 @@ export type Database = {
           location: string
           logo_url?: string | null
           name: string
+          opening_hours?: string
           owner_id: string
           phone?: string | null
           pinned_until?: string | null
@@ -1448,6 +1455,8 @@ export type Database = {
           story?: string
           tagline?: string
           updated_at?: string
+          warranty_note?: string
+          pickup_note?: string
           whatsapp?: string | null
         }
         Update: {
@@ -1459,6 +1468,7 @@ export type Database = {
           location?: string
           logo_url?: string | null
           name?: string
+          opening_hours?: string
           owner_id?: string
           phone?: string | null
           pinned_until?: string | null
@@ -1471,6 +1481,8 @@ export type Database = {
           story?: string
           tagline?: string
           updated_at?: string
+          warranty_note?: string
+          pickup_note?: string
           whatsapp?: string | null
         }
         Relationships: [
@@ -1608,6 +1620,7 @@ export type Database = {
       }
       product_storefront: {
         Row: {
+          brand: string | null
           category_id: string | null
           created_at: string | null
           description: string | null
@@ -1711,6 +1724,7 @@ export type Database = {
           location: string | null
           logo_url: string | null
           name: string | null
+          opening_hours: string | null
           owner_id: string | null
           phone: string | null
           published_at: string | null
@@ -1721,6 +1735,8 @@ export type Database = {
           status: string | null
           story: string | null
           tagline: string | null
+          warranty_note: string | null
+          pickup_note: string | null
           whatsapp: string | null
         }
         ComputedFields: never
@@ -1732,6 +1748,7 @@ export type Database = {
           location?: string | null
           logo_url?: string | null
           name?: string | null
+          opening_hours?: string | null
           owner_id?: string | null
           phone?: never
           published_at?: string | null
@@ -1742,6 +1759,8 @@ export type Database = {
           status?: string | null
           story?: string | null
           tagline?: string | null
+          warranty_note?: string | null
+          pickup_note?: string | null
           whatsapp?: string | null
         }
         Update: {
@@ -1752,6 +1771,7 @@ export type Database = {
           location?: string | null
           logo_url?: string | null
           name?: string | null
+          opening_hours?: string | null
           owner_id?: string | null
           phone?: never
           published_at?: string | null
@@ -1762,6 +1782,8 @@ export type Database = {
           status?: string | null
           story?: string | null
           tagline?: string | null
+          warranty_note?: string | null
+          pickup_note?: string | null
           whatsapp?: string | null
         }
         Relationships: [

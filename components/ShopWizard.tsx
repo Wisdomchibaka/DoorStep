@@ -15,6 +15,9 @@ export type ShopDraft = {
   phone?: string | null
   whatsapp?: string | null
   email?: string | null
+  opening_hours?: string
+  warranty_note?: string
+  pickup_note?: string
   show_phone?: boolean
   show_whatsapp?: boolean
   show_email?: boolean
@@ -103,6 +106,9 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
       <label>WhatsApp number<input name="whatsapp" type="tel" defaultValue={initial?.whatsapp || ''} maxLength={32} placeholder="+265 991 234 567" autoComplete="tel" required/></label>
       <label>Email<input name="email" type="email" defaultValue={initial?.email || ''} maxLength={254} placeholder="shop@example.com" autoComplete="email"/></label>
       <label className="check-row"><input name="show_email" type="checkbox" defaultChecked={initial?.show_email || false}/> Show email on storefront</label>
+      <label>Store hours<input name="opening_hours" defaultValue={initial?.opening_hours || ''} maxLength={180} placeholder="Mon–Sat, 8:00–17:30"/></label>
+      <label>Warranty note<input name="warranty_note" defaultValue={initial?.warranty_note || ''} maxLength={240} placeholder="Enter the warranty you actually provide"/></label>
+      <label>Pickup note<input name="pickup_note" defaultValue={initial?.pickup_note || ''} maxLength={240} placeholder="Enter pickup availability and terms"/></label>
     </section>
     <section hidden={step !== 3}>
       <h2>Shop categories</h2>

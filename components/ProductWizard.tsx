@@ -39,6 +39,7 @@ export function ProductWizard({ shops, defaultShopId = '' }: { shops: ShopOption
         <option value="" disabled>Select your shop</option>{shops.map(shop => <option value={shop.id} key={shop.id}>{displayShopName(shop.name)}</option>)}
       </select></label>
       <label>Product name<input name="title" required maxLength={180} placeholder="e.g. Chitenje fabric"/></label>
+      <label>Brand (optional)<input name="brand" maxLength={80} placeholder="Brand"/></label>
       <label>Category<input name="category" maxLength={60} placeholder="e.g. Fashion"/></label>
       <label>Description<textarea name="description" maxLength={3000} rows={4} placeholder="Describe the product for customers."/></label>
     </section>

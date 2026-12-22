@@ -76,7 +76,7 @@ export async function perform(form: FormData) {
         : await supabase.from('cart_items').insert({user_id:user.id,product_id:id,variant_id:variantId || null,qty})
       if (result.error) throw result.error
       const returnTo = value(form,'returnTo')
-      destination = /^\/products\/[0-9a-f-]{36}$/i.test(returnTo) ? returnTo : '/cart'
+      destination = /^\/(?:products|shops)\/[0-9a-f-]{36}$/i.test(returnTo) ? returnTo : '/cart'
     } else if (action === 'removeCart') {
       const { error } = await supabase.from('cart_items').delete().eq('id',id).eq('user_id',user.id)
       if (error) throw error
@@ -189,9 +189,15 @@ export async function perform(form: FormData) {
       if (phone && !/^\+?[0-9 ()-]{7,32}$/.test(phone)) throw new Error('Enter a valid phone number.')
       if (whatsapp && !/^\+?[0-9 ()-]{7,32}$/.test(whatsapp)) throw new Error('Enter a valid WhatsApp number.')
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.')
+      const openingHours = value(form,'opening_hours')
+      const warrantyNote = value(form,'warranty_note')
+      const pickupNote = value(form,'pickup_note')
+      if (openingHours.length > 180 || warrantyNote.length > 240 || pickupNote.length > 240)
+        throw new Error('Store hours, warranty and pickup notes exceed their length limits.')
       const details = {
         name, location:value(form,'location'), story:value(form,'description'), tagline:value(form,'tagline'),
         phone:phone || null, whatsapp:whatsapp || null, email:email || null,
+        opening_hours:openingHours, warranty_note:warrantyNote, pickup_note:pickupNote,
         show_phone:value(form,'show_phone') === 'on', show_whatsapp:true,
         show_email:value(form,'show_email') === 'on'
       }
@@ -235,6 +241,8 @@ export async function perform(form: FormData) {
       if (shopError || !ownedShop) throw new Error('Choose one of your shops to publish this product.')
       const title = value(form,'title')
       if (!title || title.length > 180) throw new Error('Enter a product name up to 180 characters.')
+      const brand = value(form,'brand')
+      if (brand.length > 80) throw new Error('Brand names must be at most 80 characters.')
       const description = value(form,'description')
       if (description.length > 3000) throw new Error('Product descriptions must be at most 3,000 characters.')
       const price = number(form,'price')
@@ -266,7 +274,7 @@ export async function perform(form: FormData) {
       }
       const photoFiles = Array.from({length:8},(_,index) => form.get('photo_'+index)).filter(file => file instanceof File && file.size > 0)
       if (photoFiles.length > 8) throw new Error('Add no more than eight product photos.')
-      const { data: product, error } = await supabase.from('products').insert({shop_id:shop,category_id:categoryId,title,description,price_mwk:price,stock:rawStock,status:'draft',unit:unit.trim()}).select('id').single()
+      const { data: product, error } = await supabase.from('products').insert({shop_id:shop,category_id:categoryId,title,brand,description,price_mwk:price,stock:rawStock,status:'draft',unit:unit.trim()}).select('id').single()
       if (error || !product) throw error || new Error('Could not create product.')
       cleanupProductId = product.id
       const photos: {product_id:string;url:string;sort_order:number}[] = []
