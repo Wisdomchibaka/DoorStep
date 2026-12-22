@@ -44,6 +44,7 @@ export default async function Section({ params, searchParams }: Props) {
           return <article className="card shop-card" key={s.id}>
             <Link className="shop-card-main" href={'/shops/'+s.id}>
               <span className="shop-card-title"><span className="avatar">{s.name.trim().slice(0,2).toUpperCase()}</span><span><strong>{s.name}</strong><small>{s.location}</small></span></span>
+              <span className="badge amber">Not verified</span>
               {s.tagline && <span className="shop-story">{s.tagline}</span>}{s.story && <span className="shop-story">{s.story}</span>}
               <span className="shop-card-meta">Visit shop ›</span>
             </Link>
