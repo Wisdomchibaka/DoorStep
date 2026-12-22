@@ -130,8 +130,11 @@ export default async function Section({ params, searchParams }: Props) {
         db.from('profiles').select('*').eq('id',user.id).maybeSingle(),
         db.from('shop_owner_details').select('id,name,location').eq('owner_id',user.id).order('created_at',{ascending:false})
       ])
-      content = <><Heading title="Me"/>{error}
-        <div className="card"><div className="row"><span className="avatar large">{(profile?.full_name || 'DM').slice(0,2).toUpperCase()}</span><div><h2>{profile?.full_name === 'Doorstep member' ? 'DoorStep member' : profile?.full_name || 'DoorStep member'}</h2><small>{user.email || user.phone}</small></div></div></div>
+      const profileName = profile?.full_name && profile.full_name !== 'Doorstep member'
+        ? profile.full_name
+        : String(user.user_metadata.full_name || user.user_metadata.name || user.email?.split('@')[0] || 'Me')
+      content = <><Heading title={profileName}/>{error}
+        <div className="card"><div className="row"><span className="avatar large">{profileName.slice(0,2).toUpperCase()}</span><div><h2>{profileName}</h2><small>{user.email || user.phone}</small></div></div></div>
         <section><h2>Profile</h2><form action={perform} className="card form"><input type="hidden" name="action" value="profile"/><input type="hidden" name="returnTo" value="/me"/>
           <label>Name<input name="name" defaultValue={profile?.full_name || ''} required maxLength={120}/></label>
           <label>Home area<input name="location" defaultValue={profile?.home_area || ''}/></label><button className="primary">Save profile</button></form></section>

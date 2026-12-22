@@ -17,6 +17,10 @@ export async function Frame({ children, full = false, searchValue = '', searchAc
 }) {
   const supabase = await createClient()
   const user = initialUser === undefined ? (await supabase.auth.getUser()).data.user : initialUser
+  const accountName = user
+    ? String(user.user_metadata.full_name || user.user_metadata.name || user.email?.split('@')[0] || 'Me')
+    : ''
+  const accountInitials = accountName.split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase() || 'ME'
   let bagItems: BagItem[] = []
   if (user && !full) {
     const { data: cart } = await supabase.from('cart_items').select('id,product_id,variant_id,qty').eq('user_id',user.id)
@@ -48,7 +52,13 @@ export async function Frame({ children, full = false, searchValue = '', searchAc
         {searchCategory && <input type="hidden" name="category" value={searchCategory}/>}
         <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
       </form>
-      <div className="row top-actions"><Bag initialItems={bagItems} authenticated={Boolean(user)} visible={!full}/></div>
+      <div className="row top-actions">
+        <Link className="account-link" href={user ? '/me' : '/auth'} aria-label={user ? `My account, ${accountName}` : 'Sign in'}>
+          {user && <span className="account-avatar" aria-hidden="true">{accountInitials}</span>}
+          <span className="account-name">{user ? accountName : 'Sign in'}</span>
+        </Link>
+        <Bag initialItems={bagItems} authenticated={Boolean(user)} visible={!full}/>
+      </div>
     </header>
     <main className="content"><InstallAppBanner/>{children}</main>
     <footer className="company-footer">DoorStep Technologies · <Link href="/privacy">Privacy policy</Link></footer>
