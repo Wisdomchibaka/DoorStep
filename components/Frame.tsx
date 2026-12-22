@@ -17,9 +17,11 @@ export async function Frame({ children, full = false, searchValue = '', searchAc
 }) {
   const supabase = await createClient()
   const user = initialUser === undefined ? (await supabase.auth.getUser()).data.user : initialUser
-  const { data: accountProfile } = user
+  const accountProfileQuery = user
     ? await supabase.from('profiles').select('full_name,avatar_url').eq('id',user.id).maybeSingle()
-    : { data: null }
+    : null
+  if (accountProfileQuery?.error) throw accountProfileQuery.error
+  const accountProfile = accountProfileQuery?.data ?? null
   const accountName = user
     ? String(accountProfile?.full_name && accountProfile.full_name !== 'Doorstep member'
       ? accountProfile.full_name
