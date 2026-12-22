@@ -20,9 +20,6 @@ export type ShopDraft = {
   pickup_note?: string
   opening_hours_json?: string
   low_stock_threshold?: number
-  show_phone?: boolean
-  show_whatsapp?: boolean
-  show_email?: boolean
   categories?: string
 }
 
@@ -101,13 +98,11 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
       <PhotoInput name="cover" maxDimension={800} label="Cover photo (optional, max 150 KB)"/>
     </section>
     <section hidden={step !== 2}>
-      <h2>Contact customers</h2>
-      <p>Your shop WhatsApp number is shown on every published shop page so customers can open a chat with you. You can choose separately whether to show your phone number or email.</p>
+      <h2>Private seller details</h2>
+      <p>These details are stored for DoorStep's seller records and are not shown to shoppers.</p>
       <label>Phone<input name="phone" type="tel" defaultValue={initial?.phone || ''} maxLength={32} placeholder="+265…" autoComplete="tel"/></label>
-      <label className="check-row"><input name="show_phone" type="checkbox" defaultChecked={initial?.show_phone || false}/> Show phone number on storefront</label>
-      <label>WhatsApp number<input name="whatsapp" type="tel" defaultValue={initial?.whatsapp || ''} maxLength={32} placeholder="+265 991 234 567" autoComplete="tel" required/></label>
+      <label>WhatsApp number<input name="whatsapp" type="tel" defaultValue={initial?.whatsapp || ''} maxLength={32} placeholder="+265 991 234 567" autoComplete="tel"/></label>
       <label>Email<input name="email" type="email" defaultValue={initial?.email || ''} maxLength={254} placeholder="shop@example.com" autoComplete="email"/></label>
-      <label className="check-row"><input name="show_email" type="checkbox" defaultChecked={initial?.show_email || false}/> Show email on storefront</label>
       <label>Store hours<input name="opening_hours" defaultValue={initial?.opening_hours || ''} maxLength={180} placeholder="Mon–Sat, 8:00–17:30"/></label>
       <label>Warranty note<input name="warranty_note" defaultValue={initial?.warranty_note || ''} maxLength={240} placeholder="Enter the warranty you actually provide"/></label>
       <label>Pickup note<input name="pickup_note" defaultValue={initial?.pickup_note || ''} maxLength={240} placeholder="Enter pickup availability and terms"/></label>
@@ -122,8 +117,8 @@ export function ShopWizard({ initial = null }: { initial?: ShopDraft | null }) {
     </section>
     <section hidden={step !== 4}>
       <h2>Review and publish</h2>
-      <p>Check the basics, contact visibility and categories. Your shop will appear in public search only after administrator approval. Approved shops remain public while you edit them.</p>
-      <p>At least one contact method and one category are required. Products can be added later.</p>
+      <p>Check the basics and categories. Your shop will appear in public search only after administrator approval. Approved shops remain public while you edit them.</p>
+      <p>At least one category is required. Private seller contact details are optional. Products can be added later.</p>
     </section>
     <div className="row between">
       <button type="button" className="secondary" disabled={step === 0} onClick={() => selectStep(step - 1)}>Back</button>

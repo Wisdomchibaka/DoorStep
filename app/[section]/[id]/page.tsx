@@ -11,9 +11,9 @@ import { AddToBag } from '@/components/Bag'
 import { ProductGallery } from '@/components/ProductGallery'
 import { perform } from '@/app/actions'
 import { createClient } from '@/lib/supabase/server'
-import { whatsappDigits } from '@/lib/whatsapp'
 import { displayShopName, displayShopText } from '@/lib/brand'
 import { StorefrontCatalog } from '@/components/StorefrontCatalog'
+import { ShopProductManager } from '@/components/ShopProductManager'
 import type { Category, StoreInfo } from '@/lib/storefront-types'
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string; id: string }> }): Promise<Metadata> {
@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
   const db = await createClient()
 
   if (section === 'products') {
-    const { data: product } = await db.from('products').select('id,shop_id,title,description').eq('id',id).eq('status','active').maybeSingle()
+    const { data: product } = await db.from('product_storefront').select('id,shop_id,title,description').eq('id',id).eq('status','active').maybeSingle()
     if (!product) return {}
     const [{ data: shop },{ data: photo }] = await Promise.all([
       db.from('shop_storefront').select('name').eq('id',product.shop_id).maybeSingle(),
@@ -55,6 +55,7 @@ export default async function Detail({ params, searchParams }: {
     min_price?: string
     max_price?: string
     sort?: string
+    page?: string
   }>
 }) {
   const { section, id } = await params
@@ -73,14 +74,14 @@ export default async function Detail({ params, searchParams }: {
   if (section === 'orders') return <OrderDetail id={id} error={error}/>
   if (section === 'jobs') return <JobDetail id={id} error={error}/>
   if (section === 'products') {
-    const { data: p } = await db.from('products').select('*').eq('id',id).eq('status','active').maybeSingle()
+    const { data: p } = await db.from('product_storefront').select('*').eq('id',id).eq('status','active').maybeSingle()
     if (!p) notFound()
     const [{ data: photos },{ data: shop },{ data: price },{ data: reviews },{ data: variants }] = await Promise.all([
       db.from('product_photos').select('url').eq('product_id',id).order('sort_order'),
-      db.from('shop_storefront').select('name,whatsapp').eq('id',p.shop_id).maybeSingle(),
+      db.from('shop_storefront').select('name').eq('id',p.shop_id).maybeSingle(),
       db.from('product_catalog_prices').select('price_mwk').eq('product_id',id).is('variant_id',null).maybeSingle(),
-      db.from('product_reviews').select('rating,comment').eq('product_id',id).eq('is_hidden',false),
-      db.from('product_variants').select('id,label,price_mwk,stock').eq('product_id',id).order('created_at')
+      db.from('product_reviews_public').select('id,rating,comment').eq('product_id',id),
+      db.from('product_options').select('id,label,price_mwk,stock').eq('product_id',id).order('created_at')
     ])
     const startingPrice = variants?.length ? Math.min(...variants.map(variant => Number(variant.price_mwk))) : Number(price?.price_mwk ?? p.price_mwk)
     content = <>
@@ -100,12 +101,10 @@ export default async function Detail({ params, searchParams }: {
       <section><h2>Reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet.</Empty>}</section>
     </>
   } else if (section === 'shops') {
-    const [{ data: privateShop },{ data: publicShop },{ data: shopCategories },{ data: rating },{ data: followed }] = await Promise.all([
+    const [{ data: privateShop },{ data: publicShop },{ data: shopCategories }] = await Promise.all([
       user ? db.from('shop_owner_details').select('*').eq('id',id).maybeSingle() : Promise.resolve({data:null}),
       db.from('shop_storefront').select('*').eq('id',id).maybeSingle(),
-      db.from('categories').select('id,name,sort_order').eq('shop_id',id).order('sort_order'),
-      db.from('shop_rating_summary').select('average_rating,review_count').eq('shop_id',id).maybeSingle(),
-      user ? db.from('follows').select('shop_id').eq('user_id',user.id).eq('shop_id',id).maybeSingle() : Promise.resolve({data:null})
+      db.from('category_storefront').select('id,name,sort_order').eq('shop_id',id).order('sort_order')
     ])
     const shop = privateShop || publicShop
     if (!shop) notFound()
@@ -114,7 +113,6 @@ export default async function Detail({ params, searchParams }: {
     searchPlaceholder = 'Search this shop'
     searchValue = query.q || ''
     searchCategory = selectedCategory?.name || ''
-    const { products: catalogProducts, error: catalogError } = await catalog({ shopId: id, query:query.q })
     const owner = Boolean(privateShop && user?.id === privateShop.owner_id)
     const store: StoreInfo = {
       id,
@@ -122,9 +120,6 @@ export default async function Detail({ params, searchParams }: {
       slug:shop.slug,
       tagline:displayShopText(shop.name,String(shop.tagline || '')),
       logo_url:shop.logo_url,
-      phone:shop.phone,
-      whatsapp:shop.whatsapp,
-      email:shop.email,
       location:String(shop.location || ''),
       opening_hours:String(shop.opening_hours || ''),
       opening_hours_json:String(shop.opening_hours_json || ''),
@@ -133,32 +128,28 @@ export default async function Detail({ params, searchParams }: {
       pickup_note:String(shop.pickup_note || '')
     }
     frameStorefront = store
-    const products = [...(catalogError ? [] : catalogProducts)].sort((a,b) => Date.parse(b.created_at)-Date.parse(a.created_at))
-    const brands = new Set(products.map(product => product.brand.trim()).filter(Boolean))
     const minPrice = query.min_price ? Number(query.min_price) : undefined
     const maxPrice = query.max_price ? Number(query.max_price) : undefined
     const invalidPriceRange = Boolean(
-      query.min_price && (!Number.isSafeInteger(minPrice) || minPrice! < 0)
-      || query.max_price && (!Number.isSafeInteger(maxPrice) || maxPrice! < 0)
+      query.min_price && (!Number.isSafeInteger(minPrice) || minPrice! < 0 || minPrice! > 1000000000)
+      || query.max_price && (!Number.isSafeInteger(maxPrice) || maxPrice! < 0 || maxPrice! > 1000000000)
       || minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice
     )
+    const invalidCategory = Boolean(query.category && !selectedCategory)
     const filterErrorMessage = invalidPriceRange
       ? 'Enter a valid minimum and maximum price range.'
-      : query.brand && !brands.has(query.brand) ? 'That brand filter is not available in this shop.' : ''
+      : invalidCategory ? 'That category is not available in this shop.' : ''
     const sort = ['newest','price_asc','price_desc','name_asc'].includes(query.sort || '') ? query.sort! : 'newest'
-    const selectedBrand = brands.has(query.brand || '') ? query.brand || '' : ''
-    const filteredProducts = (filterErrorMessage ? [] : products).filter(product =>
-      (!query.category || product.category_id === selectedCategory?.id)
-      && (!selectedBrand || product.brand === selectedBrand)
-      && (query.in_stock !== '1' || product.stock > 0)
-      && (query.pickup !== '1' || Boolean(store.pickup_note))
-      && (minPrice === undefined || product.price_mwk >= minPrice)
-      && (maxPrice === undefined || product.price_mwk <= maxPrice)
-    )
-    if (sort === 'price_asc') filteredProducts.sort((a,b) => a.price_mwk-b.price_mwk)
-    else if (sort === 'price_desc') filteredProducts.sort((a,b) => b.price_mwk-a.price_mwk)
-    else if (sort === 'name_asc') filteredProducts.sort((a,b) => a.title.localeCompare(b.title))
-    else filteredProducts.sort((a,b) => Date.parse(b.created_at)-Date.parse(a.created_at))
+    const selectedBrand = query.brand?.trim() || ''
+    const parsedPage = Number(query.page || 1)
+    const page = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? Math.min(parsedPage,4167) : 1
+    const catalogResult = filterErrorMessage
+      ? {error:false,products:[],totalCount:0,pageSize:24}
+      : await catalog({
+          shopId:id,query:query.q,categoryId:selectedCategory?.id,brand:selectedBrand,
+          inStock:query.in_stock==='1',pickup:query.pickup==='1',minPrice,maxPrice,sort,page
+        })
+    const products = catalogResult.error ? [] : catalogResult.products
     const storeCategories = (shopCategories || []).map(category => ({id:category.id,name:category.name,sort_order:category.sort_order}))
     frameCategories = storeCategories
     frameSelectedCategory = selectedCategory?.name || ''
@@ -173,26 +164,34 @@ export default async function Detail({ params, searchParams }: {
       sort
     }
     const { data: shopOrders } = owner ? await db.from('orders').select('id,status,total_mwk,created_at').eq('shop_id',id).order('created_at',{ascending:false}).limit(10) : {data:[]}
-    const { data: managedProducts } = owner ? await db.from('products').select('id,title,status').eq('shop_id',id).order('created_at',{ascending:false}) : {data:[]}
+    const { data: managedProducts } = owner ? await db.from('shop_owner_product_management').select('*').eq('shop_id',id).order('created_at',{ascending:false}) : {data:[]}
+    const productIds = (managedProducts || []).map(product => product.id)
+    const { data: managedVariants } = owner && productIds.length
+      ? await db.from('shop_owner_variant_management').select('*').in('product_id',productIds).order('label')
+      : {data:[]}
     content = <>
       {error && <p className="notice">{error}</p>}
       {owner && privateShop?.approval_status === 'pending' && <p className="notice">Your shop is private until an administrator approves it.</p>}
       {owner && privateShop?.approval_status === 'rejected' && <p className="notice">Update your shop details and submit again for administrator review.</p>}
-      {owner && <div className="row wrap shop-contact-actions">
+      {owner && <div className="row wrap shop-owner-actions">
         <Link className="primary" href={'/create?type=product&shop='+id}>Add a product</Link>
         <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop</Link>
       </div>}
-      <StorefrontCatalog store={store} categories={storeCategories} products={products} filteredProducts={filteredProducts}
-        filters={filters} authenticated={Boolean(user)} error={Boolean(catalogError)} filterErrorMessage={filterErrorMessage}/>
+      <StorefrontCatalog store={store} categories={storeCategories} products={products}
+        filters={filters} totalCount={catalogResult.totalCount} page={page} pageSize={catalogResult.pageSize}
+        authenticated={Boolean(user)} error={catalogResult.error} filterErrorMessage={filterErrorMessage}/>
       {owner && <section className="seller-dashboard">
         <h2>Seller dashboard</h2><nav className="segments wrap"><a href="#products">Products</a><a href="#categories">Categories</a><a href="#orders">Orders</a><a href="#messages">Messages</a><a href="#settings">Settings</a></nav>
-        <div className="card form"><h3>Manage products</h3>{managedProducts?.length ? managedProducts.map(product =>
-          <div className="row between wrap" key={product.id}><div><strong>{product.title}</strong><small> · {product.status}</small></div></div>) : <p>No products yet.</p>}</div>
+        <div id="products" className="card seller-products">
+          <div className="row between wrap"><div><h3>Manage products</h3><small>{managedProducts?.length || 0} products, including archived items</small></div>
+            <Link className="primary" href={'/create?type=product&shop='+id}>Add product</Link></div>
+          <ShopProductManager shopId={id} products={managedProducts || []} variants={managedVariants || []} categories={storeCategories}/>
+        </div>
         <div id="categories" className="card form"><h3>Categories</h3>{shopCategories?.length ? shopCategories.map(category => <div className="row between" key={category.id}>
           <span>{category.name}</span><form action={perform}><input type="hidden" name="action" value="categoryDelete"/><input type="hidden" name="id" value={category.id}/><input type="hidden" name="shop" value={id}/><button className="secondary">Delete</button></form></div>) : <p>No categories yet.</p>}
           <form action={perform} className="row"><input type="hidden" name="action" value="categoryAdd"/><input type="hidden" name="shop" value={id}/><label>New category<input name="name" maxLength={60} required/></label><button className="primary">Add category</button></form></div>
         <div id="orders"><h3>Recent shop orders</h3>{shopOrders?.length ? shopOrders.map(order => <p key={order.id}><Link href={'/orders/'+order.id}>Order {order.id.slice(0,8)} · {order.status} · {money(order.total_mwk)}</Link></p>) : <Empty>No orders yet.</Empty>}</div>
-        <div id="messages"><h3>Messages</h3><p className="muted">In-app messaging is not enabled yet. Customers can reach you using the contact buttons you made public.</p></div>
+        <div id="messages"><h3>Messages</h3><p className="muted">In-app messaging is not enabled yet.</p></div>
         <div id="settings"><h3>Shop settings</h3><div className="row wrap"><Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop details</Link>
           <form action={perform}><input type="hidden" name="action" value="shopStatus"/><input type="hidden" name="id" value={id}/><input type="hidden" name="status" value={privateShop?.status === 'paused' ? 'published' : 'paused'}/>
             <button className="secondary">{privateShop?.status === 'paused' ? 'Resume shop' : 'Pause shop'}</button></form></div></div>

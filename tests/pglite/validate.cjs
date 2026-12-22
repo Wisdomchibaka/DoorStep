@@ -45,6 +45,14 @@ const {pg_trgm}=require('@electric-sql/pglite/contrib/pg_trgm');
   try{await require('./storefront.cjs')(db);console.log('PASS storefront data projection')}
   catch(e){console.error('FAIL storefront data projection',e.message,e.code);process.exitCode=1;await db.close();return}
  }
+ if(fs.existsSync(path.join(__dirname,'privacy.cjs'))){
+  try{await require('./privacy.cjs')(db);console.log('PASS public contact-text privacy')}
+  catch(e){console.error('FAIL public contact-text privacy',e.message,e.code);process.exitCode=1;await db.close();return}
+ }
+ if(fs.existsSync(path.join(__dirname,'seller-products.cjs'))){
+  try{await require('./seller-products.cjs')(db);console.log('PASS seller product controls and catalog paging')}
+  catch(e){console.error('FAIL seller product controls and catalog paging',e.message,e.code);process.exitCode=1;await db.close();return}
+ }
  if(fs.existsSync('supabase/tests/rls_checks.sql')){
   try{await db.exec(fs.readFileSync('supabase/tests/rls_checks.sql','utf8'));console.log('PASS SQL RLS checks')}
   catch(e){console.error('FAIL SQL RLS checks',e.message,e.code);process.exitCode=1;await db.close();return}

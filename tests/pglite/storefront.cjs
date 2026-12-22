@@ -28,13 +28,22 @@ module.exports=async function test(db){
   'insert into public.cart_items(user_id,product_id,qty) values($1,$2,$3)',
   ['10000000-0000-4000-8000-000000000003',product,3]
  );
+ await db.exec('reset role');
+ await db.query("select set_config('request.jwt.claim.sub',$1,false)",['10000000-0000-4000-8000-000000000001']);
+ await db.exec('set role authenticated');
  const reserved=(await db.query(
-  'select reserved_stock from public.products where id=$1',[product]
+  'select reserved_stock from public.shop_owner_product_management where id=$1',[product]
  )).rows[0].reserved_stock;
  assert.equal(reserved,3);
+ await db.exec('reset role');
+ await db.query("select set_config('request.jwt.claim.sub',$1,false)",['10000000-0000-4000-8000-000000000003']);
+ await db.exec('set role authenticated');
  await db.query(
   'delete from public.cart_items where user_id=$1 and product_id=$2',
   ['10000000-0000-4000-8000-000000000003',product]
  );
- assert.equal((await db.query('select reserved_stock from public.products where id=$1',[product])).rows[0].reserved_stock,0);
+ await db.exec('reset role');
+ await db.query("select set_config('request.jwt.claim.sub',$1,false)",['10000000-0000-4000-8000-000000000001']);
+ await db.exec('set role authenticated');
+ assert.equal((await db.query('select reserved_stock from public.shop_owner_product_management where id=$1',[product])).rows[0].reserved_stock,0);
 };

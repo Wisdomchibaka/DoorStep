@@ -14,7 +14,10 @@ export type Product = {
   description: string
   specs: string
   price_mwk: number
+  base_price_mwk: number
   stock: number
+  average_rating: number | null
+  review_count: number
   unit: string
   created_at: string
   photo: string | null
@@ -33,9 +36,6 @@ export type StoreInfo = {
   slug: string
   tagline: string
   logo_url: string | null
-  phone: string | null
-  whatsapp: string | null
-  email: string | null
   location: string
   opening_hours: string
   opening_hours_json: string

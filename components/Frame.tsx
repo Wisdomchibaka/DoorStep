@@ -45,9 +45,9 @@ export async function Frame({ children, full = false, searchValue = '', searchAc
     const productIds = [...new Set((cart || []).map(item => item.product_id))]
     if (cart?.length) {
       const [{ data: products },{ data: photos },{ data: variants }] = await Promise.all([
-        supabase.from('products').select('id,title,price_mwk,shop_id').in('id',productIds),
+        supabase.from('product_storefront').select('id,title,price_mwk,shop_id').in('id',productIds),
         supabase.from('product_photos').select('product_id,url').in('product_id',productIds).order('sort_order'),
-        supabase.from('product_variants').select('id,product_id,label,price_mwk').in('product_id',productIds)
+        supabase.from('product_options').select('id,product_id,label,price_mwk').in('product_id',productIds)
       ])
       const lines = (cart || []).flatMap(item => {
         const product = products?.find(row => row.id === item.product_id)
