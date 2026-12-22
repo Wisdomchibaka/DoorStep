@@ -17,10 +17,21 @@ export async function Frame({ children, full = false, searchValue = '', searchAc
 }) {
   const supabase = await createClient()
   const user = initialUser === undefined ? (await supabase.auth.getUser()).data.user : initialUser
+  const { data: accountProfile } = user
+    ? await supabase.from('profiles').select('full_name,avatar_url').eq('id',user.id).maybeSingle()
+    : { data: null }
   const accountName = user
-    ? String(user.user_metadata.full_name || user.user_metadata.name || user.email?.split('@')[0] || 'Me')
+    ? String(accountProfile?.full_name && accountProfile.full_name !== 'Doorstep member'
+      ? accountProfile.full_name
+      : user.user_metadata.full_name || user.user_metadata.name || user.email?.split('@')[0] || 'Me')
     : ''
-  const accountInitials = accountName.split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase() || 'ME'
+  const nameParts = accountName.trim().split(/\s+/).filter(Boolean)
+  const accountInitials = nameParts.length > 1
+    ? (nameParts[0][0] + nameParts[nameParts.length-1][0]).toUpperCase()
+    : (nameParts[0] || 'Me').slice(0,2).toUpperCase()
+  const avatarUrl = user
+    ? accountProfile?.avatar_url || String(user.user_metadata.avatar_url || user.user_metadata.picture || '')
+    : ''
   let bagItems: BagItem[] = []
   if (user && !full) {
     const { data: cart } = await supabase.from('cart_items').select('id,product_id,variant_id,qty').eq('user_id',user.id)
@@ -53,11 +64,13 @@ export async function Frame({ children, full = false, searchValue = '', searchAc
         <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
       </form>
       <div className="row top-actions">
+        <Bag initialItems={bagItems} authenticated={Boolean(user)} visible={!full}/>
         <Link className="account-link" href={user ? '/me' : '/auth'} aria-label={user ? `My account, ${accountName}` : 'Sign in'}>
-          {user && <span className="account-avatar" aria-hidden="true">{accountInitials}</span>}
+          {user && (avatarUrl
+            ? <img className="account-avatar" src={avatarUrl} alt=""/>
+            : <span className="account-avatar" aria-hidden="true">{accountInitials}</span>)}
           <span className="account-name">{user ? accountName : 'Sign in'}</span>
         </Link>
-        <Bag initialItems={bagItems} authenticated={Boolean(user)} visible={!full}/>
       </div>
     </header>
     <main className="content"><InstallAppBanner/>{children}</main>
