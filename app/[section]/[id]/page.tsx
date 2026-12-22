@@ -94,7 +94,7 @@ export default async function Detail({ params, searchParams }: {
       {shop.cover_url && <div className="hero-photo"><Photo src={shop.cover_url} label={shop.name+' cover'}/></div>}
       <div className="shop-profile-heading">
         {shop.logo_url && <div className="shop-profile-logo"><Photo src={shop.logo_url} label={shop.name+' logo'}/></div>}
-        <div><div className="row wrap"><Heading title={shop.name} sub={shop.location}/><span className="badge blue">SHOP</span>
+        <div><div className="row wrap"><Heading title={shop.name} sub={shop.location}/><span className="badge blue">SHOP</span><span className="badge amber">Not verified</span>
           {shop.status !== 'published' && owner && <span className="badge orange">{String(shop.status).toUpperCase()}</span>}</div>
           <small>{rating ? '★ '+Number(rating.average_rating).toFixed(1)+' · '+rating.review_count+' reviews' : 'No reviews yet'}</small></div>
       </div>
