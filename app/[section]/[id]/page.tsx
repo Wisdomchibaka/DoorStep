@@ -249,7 +249,7 @@ export default async function Detail({ params, searchParams }: {
       <div className="row wrap">{phone ? <><a className="primary" href={'tel:'+phone}>Call</a><a className="secondary" href={'https://wa.me/'+phone.replace(/\D/g,'')} target="_blank" rel="noreferrer">WhatsApp</a></> :
         <Link className="primary" href={user ? '/me' : '/auth'}>{user ? 'Contact locked · Account' : 'Sign in for contact'}</Link>}
         <Share/></div>
-      <section><h2>Book</h2><Action action="book" id={id} quantity returnTo={'/vehicles/'+id}>Request booking</Action></section>
+      <section id="booking"><h2>Book</h2><Action action="book" id={id} quantity returnTo={'/vehicles/'+id}>Request booking</Action></section>
     </>
   } else notFound()
   return <Frame searchAction={searchAction} searchPlaceholder={searchPlaceholder} searchValue={searchValue} searchCategory={searchCategory}

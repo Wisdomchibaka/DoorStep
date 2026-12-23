@@ -12,6 +12,29 @@ import { quoteLines } from '@/lib/pricing'
 import { displayShopName, displayShopText } from '@/lib/brand'
 
 type Props = { params: Promise<{ section: string }>, searchParams: Promise<Record<string,string | undefined>> }
+function validTravelDate(value?: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return ''
+  const timestamp = Date.parse(value+'T00:00:00.000Z')
+  return Number.isNaN(timestamp) || new Date(timestamp).toISOString().slice(0,10) !== value ? '' : value
+}
+function travelTime(value?: string | null) {
+  return value
+    ? new Date(value).toLocaleString('en-MW',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'Africa/Blantyre'})
+    : 'Flexible departure'
+}
+function travelDateKey(value?: string | null) {
+  if (!value) return ''
+  const parts = new Intl.DateTimeFormat('en',{timeZone:'Africa/Blantyre',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value))
+  const part = (type: string) => parts.find(item => item.type === type)?.value || ''
+  return part('year')+'-'+part('month')+'-'+part('day')
+}
+function timeAgo(value: string) {
+  const minutes = Math.max(0,Math.floor((Date.now()-new Date(value).getTime())/60000))
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return minutes+'m ago'
+  const hours = Math.floor(minutes/60)
+  return hours < 24 ? hours+'h ago' : Math.floor(hours/24)+'d ago'
+}
 export default async function Section({ params, searchParams }: Props) {
   const { section } = await params
   const q = await searchParams
@@ -84,50 +107,181 @@ export default async function Section({ params, searchParams }: Props) {
       </section>
     </>
   } else if (section === 'travel') {
-    const tab = q.tab === 'requests' || q.tab === 'parcels' ? q.tab : 'vehicles'
-    const requests = tab !== 'vehicles'
+    const tab = ['vehicles','requests','parcels','motorbikes'].includes(q.tab || '') ? q.tab! : 'rides'
+    const requests = tab === 'requests' || tab === 'parcels'
+    const from = (q.from || '').trim().slice(0,80)
+    const to = (q.to || '').trim().slice(0,80)
+    const date = validTravelDate(q.date)
     const [result, userResult] = await Promise.all([listings(), currentUser()])
     const { db, user } = userResult
     frameUser = user
     let requestQuery = db.from('requests').select('*').eq('status','open')
     requestQuery = tab === 'parcels' ? requestQuery.eq('request_type','parcel') : requestQuery.neq('request_type','parcel')
-    const { data: rows, error } = requests ? await requestQuery.order('created_at',{ascending:false}).limit(100) : { data: null, error: null }
-    const { data: vehicles } = requests && user ? await db.from('vehicles').select('id,vehicle_type,plate').eq('owner_id',user.id) : { data: [] }
+    if (from) requestQuery = requestQuery.ilike('origin','%'+likeText(from)+'%')
+    if (to) requestQuery = requestQuery.ilike('destination','%'+likeText(to)+'%')
+    if (date) {
+      requestQuery = requestQuery.gte('needed_at',date+'T00:00:00.000+02:00').lte('needed_at',date+'T23:59:59.999+02:00')
+    }
+    const { data: rows, error: requestError } = requests ? await requestQuery.order('created_at',{ascending:false}).limit(100) : { data: null, error: null }
     const requestIds = (rows || []).map(row => row.id)
-    const { data: rideOffers } = requests && user && requestIds.length
-      ? await db.from('ride_offers').select('id,request_id,provider_id,amount_mwk,status,message').in('request_id',requestIds).order('created_at',{ascending:false})
-      : {data:[]}
+    const senderIds = [...new Set((rows || []).map(row => row.user_id))]
+    const [{data: vehicles,error:vehiclesError},{data: senderProfiles,error:senderProfilesError},{data: rideOffers,error:rideOffersError}] = await Promise.all([
+      requests && user ? db.from('vehicles').select('id,vehicle_type,plate').eq('owner_id',user.id) : Promise.resolve({data:[],error:null}),
+      requests && senderIds.length
+        ? db.from('public_profiles').select('id,full_name,avatar_url,is_verified').in('id',senderIds)
+        : Promise.resolve({data:[],error:null}),
+      requests && user && requestIds.length
+        ? db.from('ride_offers').select('id,request_id,provider_id,amount_mwk,status,message').in('request_id',requestIds).order('created_at',{ascending:false})
+        : Promise.resolve({data:[],error:null})
+    ])
+    const requestLoadError = requestError || vehiclesError || senderProfilesError || rideOffersError
     const compatible = (type: string, vehicle: string) => type === 'kabaza_ride' ? vehicle === 'kabaza'
       : type === 'intercity_lift' ? ['car','minibus'].includes(vehicle)
       : type.startsWith('cargo_') ? ['truck_1t','truck_2t','truck_3t'].includes(vehicle) && Number(vehicle[6]) >= Number(type[6]) : true
+    const matchingListings = result.listings.filter(listing => {
+      const locationMatches = (value: string | null, filter: string) => !filter || (value || '').toLowerCase().includes(filter.toLowerCase())
+      const typeMatches = tab === 'motorbikes' ? listing.vehicle_type === 'kabaza'
+        : tab === 'rides' ? listing.vehicle_type === 'car' || listing.vehicle_type === 'minibus' : true
+      const dateMatches = !date || !listing.departure_at || travelDateKey(listing.departure_at) === date
+      return typeMatches && locationMatches(listing.origin_rank,from) && locationMatches(listing.destination,to) && dateMatches
+    })
+    function tabHref(nextTab: string) {
+      const params = new URLSearchParams()
+      if (nextTab) params.set('tab',nextTab)
+      if (from) params.set('from',from)
+      if (to) params.set('to',to)
+      if (date) params.set('date',date)
+      return '/travel?'+params.toString()+'#travel-results'
+    }
     content = <>
-      <Heading title="Travel" sub="Find a ride, parcel service or cargo load."/>
+      <Heading title="Travel" sub="Book a ride, send a parcel or find a local rider."/>
       {q.error && <p role="alert" className="notice">{q.error}</p>}
-      <div className="segments"><Link className={tab === 'vehicles' ? 'selected' : ''} href="/travel">Vehicles</Link><Link className={tab === 'requests' ? 'selected' : ''} href="/travel?tab=requests">Requests</Link><Link className={tab === 'parcels' ? 'selected' : ''} href="/travel?tab=parcels">Parcels</Link></div>
-      {requests ? error ? <Empty>Could not load requests.</Empty> : rows?.length ? rows.map(r =>
-        <article className="card item" key={r.id}><Badge type={r.request_type}/><h2>{r.origin} → {r.destination}</h2><p>{r.details}</p><small>{new Date(r.needed_at).toLocaleString()} · {r.passengers || 1} passenger(s)</small>
-          {r.proposed_price_mwk ? <b className="price">Customer proposes {money(r.proposed_price_mwk)}</b> : <p className="muted">Fare open for negotiation</p>}
-          {user && r.user_id === user.id && (rideOffers || []).filter(offer => offer.request_id===r.id).length > 0 &&
-            <div className="card form"><h3>Fare offers</h3>{(rideOffers || []).filter(offer => offer.request_id===r.id).map(offer =>
-              <div className="row between wrap" key={offer.id}><div><b>{money(offer.amount_mwk)}</b><p>{offer.message || 'No message'}</p><small>{offer.status}</small></div>
-                {offer.status==='proposed' || offer.status==='countered' ?
-                  <div className="row wrap"><form action={perform}>
-                    <input type="hidden" name="action" value="acceptRideOffer"/><input type="hidden" name="id" value={offer.id}/>
-                    <button className="primary">Accept fare</button></form>
-                    <form action={perform} className="form"><input type="hidden" name="action" value="counterRideOffer"/>
-                      <input type="hidden" name="id" value={offer.id}/><label>Counter fare (MWK)<input name="amount" type="number" min="1" required/></label>
-                      <button className="secondary">Counteroffer</button></form></div> : null}</div>)}</div>}
-          {user && r.user_id !== user.id && vehicles?.some(v => compatible(r.request_type,v.vehicle_type)) &&
-            <form action={perform} className="form"><input type="hidden" name="action" value="offerRide"/><input type="hidden" name="id" value={r.id}/>
-            <label>Vehicle<select name="vehicle" required defaultValue="">
-                <option value="" disabled>Select vehicle</option>{vehicles.filter(v => compatible(r.request_type,v.vehicle_type)).map(v => <option key={v.id} value={v.id}>{v.vehicle_type} · {v.plate}</option>)}
-              </select></label><label>Your fare (MWK)<input name="amount" type="number" min="1" required/></label>
-              <label>Message (optional)<input name="message" maxLength={500}/></label><button className="primary">Send offer</button></form>}
-        </article>) :
-        <Empty>No open requests yet.</Empty> : result.error ? <Empty>Could not load vehicles.</Empty> : result.listings.length ? result.listings.map(l =>
-          <Link className="card item vehicle-card" key={l.id} href={'/vehicles/'+l.id}><Photo src={l.photo_url} label={l.vehicle_type}/>
-            <div><Badge type={l.vehicle_type}/><h2>{l.origin_rank} → {l.destination}</h2><p className="price">{money(l.price_mwk)}</p>
-              <small>★ {l.rating ? Number(l.rating).toFixed(1)+' · '+l.reviews : 'No reviews yet'}</small></div></Link>) : <Empty>No vehicles listed yet.</Empty>}
+      <form className="travel-route-search card" action="/travel">
+        <input type="hidden" name="tab" value={tab}/>
+        <label>From<input type="search" name="from" placeholder="e.g. Mzuzu" maxLength={80} defaultValue={from}/></label>
+        <span className="travel-route-arrow" aria-hidden="true">→</span>
+        <label>To<input type="search" name="to" placeholder="e.g. Lilongwe" maxLength={80} defaultValue={to}/></label>
+        <label className="travel-date-field">Travel date<input type="date" name="date" defaultValue={date}/></label>
+        <button className="primary travel-search-button">Find travel</button>
+      </form>
+      <nav className="travel-tabs" aria-label="Travel services">
+        <Link className={tab === 'rides' ? 'selected' : ''} href={tabHref('rides')}><span aria-hidden="true">🚘</span><strong>Rides & carpool</strong></Link>
+        <Link className={tab === 'parcels' ? 'selected' : ''} href={tabHref('parcels')}><span aria-hidden="true">📦</span><strong>Send parcels</strong></Link>
+        <Link className={tab === 'motorbikes' ? 'selected' : ''} href={tabHref('motorbikes')}><span aria-hidden="true">🏍</span><strong>Motorbike rides</strong></Link>
+      </nav>
+      <div className="travel-secondary-links">
+        <Link className={tab === 'vehicles' ? 'selected' : ''} href={tabHref('vehicles')}>All vehicle listings</Link>
+        <Link className={tab === 'requests' ? 'selected' : ''} href={tabHref('requests')}>Browse customer requests</Link>
+      </div>
+      <div id="travel-results" className="travel-results">
+        <div className="travel-results-heading">
+          <h2>{tab === 'parcels' ? 'Parcels to carry' : tab === 'requests' ? 'Open customer requests'
+            : tab === 'motorbikes' ? 'Motorbike riders' : tab === 'vehicles' ? 'All available vehicles' : 'Available rides'}</h2>
+          <small>{requests ? (rows?.length || 0)+' requests' : matchingListings.length+' listings'}</small>
+        </div>
+        {requests
+          ? requestLoadError ? <Empty>Could not load travel requests. Please try again.</Empty>
+            : rows?.length ? <div className="travel-card-list">{rows.map(r => {
+                const sender = senderProfiles?.find(profile => profile.id === r.user_id)
+                const name = sender?.full_name?.trim() || 'DoorStep member'
+                const matchingVehicles = (vehicles || []).filter(v => compatible(r.request_type,v.vehicle_type))
+                const offers = (rideOffers || []).filter(offer => offer.request_id === r.id)
+                return <article className="travel-request-card" key={r.id}>
+                  <div className="travel-person-row">
+                    <span className="travel-avatar">
+                      {sender?.avatar_url ? <img src={sender.avatar_url} alt=""/> : name.slice(0,1).toUpperCase()}
+                    </span>
+                    <span className="travel-person-copy">
+                      <strong>{name}{sender?.is_verified && <span className="travel-verified" aria-label="Verified customer">✓</span>}</strong>
+                      <small>{r.request_type === 'parcel' ? 'Sender' : 'Customer request'}</small>
+                    </span>
+                    <span className={'travel-type-pill '+(r.request_type === 'parcel' ? 'parcel' : '')}>
+                      {r.request_type === 'parcel' ? 'PARCEL TO SEND' : String(r.request_type).replaceAll('_',' ').toUpperCase()}
+                    </span>
+                  </div>
+                  <h3 className="travel-request-route">{r.origin} <span aria-hidden="true">→</span> {r.destination}</h3>
+                  <p className="travel-request-details">{r.details || 'Details available from the sender.'}</p>
+                  <div className="travel-request-footer">
+                    <div><strong>{r.proposed_price_mwk ? 'Offer: '+money(r.proposed_price_mwk) : 'Open to offers'}</strong>
+                      <small>{travelTime(r.needed_at)} · {timeAgo(r.created_at)}</small></div>
+                    {user && r.user_id === user.id
+                      ? <span className="travel-own-request">Your request</span>
+                      : user && matchingVehicles.length
+                        ? <details className="travel-offer"><summary>Offer to Carry</summary>
+                            <form action={perform} className="form">
+                              <input type="hidden" name="action" value="offerRide"/><input type="hidden" name="id" value={r.id}/>
+                              <label>Vehicle<select name="vehicle" required defaultValue="">
+                                <option value="" disabled>Select vehicle</option>{matchingVehicles.map(v => <option key={v.id} value={v.id}>{v.vehicle_type} · {v.plate}</option>)}
+                              </select></label>
+                              <label>Your offer (MWK)<input name="amount" type="number" min="1" required/></label>
+                              <label>Message (optional)<input name="message" maxLength={500}/></label>
+                              <button className="primary">Send offer</button>
+                            </form>
+                          </details>
+                        : user ? <Link className="secondary travel-offer-link" href="/create?type=vehicle">Add a vehicle to offer</Link>
+                          : <Link className="secondary travel-offer-link" href="/auth">Sign in to offer</Link>}
+                  </div>
+                  {user && r.user_id === user.id && offers.length > 0 && <details className="travel-fare-offers">
+                    <summary>{offers.length} fare {offers.length === 1 ? 'offer' : 'offers'}</summary>
+                    {offers.map(offer => <div className="travel-fare-offer" key={offer.id}>
+                      <div><strong>{money(offer.amount_mwk)}</strong><p>{offer.message || 'No message'}</p><small>{offer.status}</small></div>
+                      {offer.status === 'proposed' || offer.status === 'countered' ? <div className="travel-offer-actions">
+                        <form action={perform}><input type="hidden" name="action" value="acceptRideOffer"/><input type="hidden" name="id" value={offer.id}/>
+                          <button className="primary">Accept fare</button></form>
+                        <form action={perform} className="form"><input type="hidden" name="action" value="counterRideOffer"/>
+                          <input type="hidden" name="id" value={offer.id}/><label>Counter fare (MWK)<input name="amount" type="number" min="1" required/></label>
+                          <button className="secondary">Counteroffer</button></form>
+                      </div> : null}
+                    </div>)}
+                  </details>}
+                </article>
+              })}</div>
+            : <Empty>{tab === 'parcels' ? 'No open parcels to carry yet.' : 'No open customer requests yet.'}</Empty>
+          : result.error ? <Empty>Could not load vehicle listings. Please try again.</Empty>
+            : matchingListings.length ? <div className="travel-card-list">{matchingListings.map(listing => {
+                const driverName = listing.driver?.full_name?.trim() || 'DoorStep driver'
+                const vehicleLabel = listing.vehicle_type === 'kabaza' ? 'MOTORBIKE / KABAZA'
+                  : ['car','minibus'].includes(listing.vehicle_type || '') ? 'RIDES & CARPOOL' : 'CARGO SERVICE'
+                const ratingLabel = listing.rating != null
+                  ? `★ ${Number(listing.rating).toFixed(1)} · ${listing.reviews || 0} reviews`
+                  : 'No reviews yet'
+                return <article className="travel-listing-card" key={listing.id}>
+                  <div className="travel-listing-top">
+                    <div className="travel-person-row">
+                      <span className="travel-avatar">
+                        {listing.driver?.avatar_url ? <img src={listing.driver.avatar_url} alt=""/> : driverName.slice(0,1).toUpperCase()}
+                      </span>
+                      <span className="travel-person-copy">
+                        <strong>{driverName}{listing.driver?.is_verified && <span className="travel-verified" aria-label="Verified driver">✓</span>}</strong>
+                        <small>{ratingLabel}</small>
+                      </span>
+                    </div>
+                    <span className="travel-vehicle-photo"><Photo src={listing.photo_url} label={vehicleLabel}/></span>
+                  </div>
+                  <span className="travel-type-pill">{vehicleLabel}</span>
+                  <div className="travel-listing-route">
+                    <strong>{listing.origin_rank} <span aria-hidden="true">→</span> {listing.destination}</strong>
+                    <small>{travelTime(listing.departure_at)}</small>
+                  </div>
+                  <div className="travel-listing-facts">
+                    <span>{listing.capacity} {listing.capacity === 1 ? 'seat' : 'seats'} · {listing.capacity_note || 'Comfortable travel'}</span>
+                    <strong>{money(listing.price_mwk || 0)} <small>{listing.vehicle_type === 'car' || listing.vehicle_type === 'minibus' ? '/ seat' : '/ ride'}</small></strong>
+                  </div>
+                  <div className="travel-listing-actions">
+                    <Link className="secondary" href={'/vehicles/'+listing.id}>Details</Link>
+                    <Link className="primary" href={'/vehicles/'+listing.id+'#booking'}>Chat &amp; Book</Link>
+                  </div>
+                </article>
+              })}</div>
+            : <Empty>{from || to || date ? 'No travel options match your route and date.' : 'No listings in this section yet. Check another travel service or post one.'}</Empty>}
+      </div>
+      <details className="travel-post-menu">
+        <summary className="travel-post-button"><span aria-hidden="true">🚐</span>Post Trip / Parcel</summary>
+        <div className="travel-post-options">
+          <Link href="/create?type=vehicle">List a vehicle or trip</Link>
+          <Link href="/create?type=request&requestType=parcel">Post a parcel request</Link>
+        </div>
+      </details>
     </>
   } else if (section === 'orders' || section === 'me' || section === 'cart' || section === 'create') {
     const { db, user } = await currentUser()
@@ -199,6 +353,8 @@ export default async function Section({ params, searchParams }: Props) {
     } else {
       full = true
       const type = ['product','shop','vehicle','request'].includes(q.type || '') ? q.type! : 'product'
+      const requestType = ['kabaza_ride','intercity_lift','parcel','cargo_1t','cargo_2t','cargo_3t'].includes(q.requestType || '')
+        ? q.requestType! : 'kabaza_ride'
       const { data: shops } = await db.from('shop_owner_details').select('id,name').eq('owner_id',user.id)
       let editingShop: import('@/components/ShopWizard').ShopDraft | null = null
       let shopCategories = ''
@@ -223,7 +379,7 @@ export default async function Section({ params, searchParams }: Props) {
           {editingShop && <input type="hidden" name="id" value={editingShop.id}/>}
           {type === 'vehicle' && <><label>Vehicle type<select name="type">{['kabaza','car','minibus','truck_1t','truck_2t','truck_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
             <label>Plate number<input name="plate" required/></label><label>Capacity<input name="capacity" type="number" min="1" required/></label></>}
-          {type === 'request' && <><label>Request type<select name="type">{['kabaza_ride','intercity_lift','parcel','cargo_1t','cargo_2t','cargo_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
+          {type === 'request' && <><label>Request type<select name="type" defaultValue={requestType}>{['kabaza_ride','intercity_lift','parcel','cargo_1t','cargo_2t','cargo_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
             <label>Needed at<input type="datetime-local" name="needed" required/></label></>}
           {(type === 'vehicle' || type === 'request') && <><label>Origin<input name="origin" required/></label><label>Destination<input name="destination" required/></label></>}
           {type === 'vehicle' && <label>Price (MWK)<input name="price" type="number" min="1" required/></label>}
