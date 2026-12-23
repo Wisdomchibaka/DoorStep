@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { AddToBag } from '@/components/Bag'
 import { money } from '@/components/UI'
+import { Share } from '@/components/Share'
 import type { Category, Product, StoreInfo } from '@/lib/storefront-types'
 import { RealtimeStockRefresh } from '@/components/RealtimeStockRefresh'
 
@@ -18,11 +19,12 @@ type Filters = {
   sort: string
 }
 
-function ProductCard({ product, categories, store, authenticated }: {
+function ProductCard({ product, categories, store, authenticated, isOwner }: {
   product: Product
   categories: Category[]
   store: StoreInfo
   authenticated: boolean
+  isOwner: boolean
 }) {
   const age = Date.now() - new Date(product.created_at).getTime()
   const isNew = age >= 0 && age <= 30 * 24 * 60 * 60 * 1000
@@ -59,7 +61,11 @@ function ProductCard({ product, categories, store, authenticated }: {
         <small>per {product.unit || 'item'}</small>
       </div>
       <div className="store-product-actions">
-        {product.variants.length
+        {isOwner
+          ? <Share title={product.title+' · '+store.name}
+              description={'See '+product.title+' from '+store.name+' on DoorStep.'}
+              url={'/products/'+product.id} label="Share on WhatsApp"/>
+          : product.variants.length
           ? <Link className="store-product-secondary" href={'/products/'+product.id}>Choose options</Link>
           : <AddToBag compact product={{product_id:product.id,title:product.title,price_mwk:product.price_mwk,photo:product.photo}}
               authenticated={authenticated} returnTo={'/shops/'+store.id} maxQuantity={product.stock}/>}
@@ -68,7 +74,7 @@ function ProductCard({ product, categories, store, authenticated }: {
   </article>
 }
 
-export function StorefrontCatalog({ store, categories, products, filters, totalCount, page, pageSize, authenticated, error = false, filterErrorMessage = '' }: {
+export function StorefrontCatalog({ store, categories, products, filters, totalCount, page, pageSize, authenticated, isOwner, error = false, filterErrorMessage = '' }: {
   store: StoreInfo
   categories: Category[]
   products: Product[]
@@ -77,6 +83,7 @@ export function StorefrontCatalog({ store, categories, products, filters, totalC
   page: number
   pageSize: number
   authenticated: boolean
+  isOwner: boolean
   error?: boolean
   filterErrorMessage?: string
 }) {
@@ -193,7 +200,8 @@ export function StorefrontCatalog({ store, categories, products, filters, totalC
         {filterErrorMessage && <p role="alert" className="notice">{filterErrorMessage}</p>}
         {error ? <div role="alert" className="card empty">Could not load products. Please try again.</div> :
           products.length ? <div className={'store-product-grid '+(view==='list' ? 'list-view' : '')}>
-            {products.map(product => <ProductCard key={product.id} product={product} categories={categories} store={store} authenticated={authenticated}/>)}
+            {products.map(product => <ProductCard key={product.id} product={product} categories={categories} store={store}
+              authenticated={authenticated} isOwner={isOwner}/>)}
           </div> : <div className="card empty">No products match these filters.</div>}
         {pageCount > 1 && <nav className="store-pagination" aria-label="Product pages">
           {page > 1 ? <Link href={pageHref(page-1)}>Previous</Link> : <span aria-disabled="true">Previous</span>}

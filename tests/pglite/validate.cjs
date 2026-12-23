@@ -37,6 +37,11 @@ const {pg_trgm}=require('@electric-sql/pglite/contrib/pg_trgm');
   try{await db.exec(fs.readFileSync(path.join(dir,file),'utf8'));console.log('PASS',file)}
   catch(e){console.error('FAIL',file,e.message,e.code,e.detail||'');process.exitCode=1;await db.close();return}
  }
+ const communityMigration='20261224010000_shop_reviews.sql';
+ if(migrations.includes(communityMigration)){
+  try{await db.exec(fs.readFileSync(path.join(dir,communityMigration),'utf8'));console.log('PASS shop reviews migration repeat')}
+  catch(e){console.error('FAIL shop reviews migration repeat',e.message,e.code);process.exitCode=1;await db.close();return}
+ }
  if(fs.existsSync('supabase/seed.sql')){
   try{await db.exec(fs.readFileSync('supabase/seed.sql','utf8'));await db.exec(fs.readFileSync('supabase/seed.sql','utf8'));console.log('PASS seed and repeat')}
   catch(e){console.error('FAIL seed',e.message,e.code,e.detail||'');process.exitCode=1;await db.close();return}
@@ -52,6 +57,10 @@ const {pg_trgm}=require('@electric-sql/pglite/contrib/pg_trgm');
  if(fs.existsSync(path.join(__dirname,'seller-products.cjs'))){
   try{await require('./seller-products.cjs')(db);console.log('PASS seller product controls and catalog paging')}
   catch(e){console.error('FAIL seller product controls and catalog paging',e.message,e.code);process.exitCode=1;await db.close();return}
+ }
+ if(fs.existsSync(path.join(__dirname,'shop-community.cjs'))){
+  try{await require('./shop-community.cjs')(db);console.log('PASS shop reviews, follows and owner privacy')}
+  catch(e){console.error('FAIL shop reviews, follows and owner privacy',e.message,e.code);process.exitCode=1;await db.close();return}
  }
  if(fs.existsSync('supabase/tests/rls_checks.sql')){
   try{await db.exec(fs.readFileSync('supabase/tests/rls_checks.sql','utf8'));console.log('PASS SQL RLS checks')}

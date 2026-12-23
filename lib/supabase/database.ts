@@ -61,6 +61,26 @@ type ProductReviewsPublic = {
   Relationships: []
 }
 
+type ShopReviewsPublic = {
+  Row: {
+    id: string
+    shop_id: string
+    rating: number
+    comment: string
+    created_at: string
+  }
+  Relationships: []
+}
+
+type ShopReviewSummary = {
+  Row: {
+    shop_id: string
+    average_rating: number
+    review_count: number
+  }
+  Relationships: []
+}
+
 type ShopOwnerDetails = {
   Row: {
     id: string
@@ -105,6 +125,8 @@ export type Database = Omit<Generated,'public'> & {
       category_storefront: CategoryStorefront
       product_options: ProductOptions
       product_reviews_public: ProductReviewsPublic
+      shop_reviews_public: ShopReviewsPublic
+      shop_review_summary: ShopReviewSummary
     }
   }
 }

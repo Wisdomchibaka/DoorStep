@@ -1405,6 +1405,51 @@ export type Database = {
           },
         ]
       }
+      shop_reviews: {
+        Row: {
+          buyer_id: string
+          comment: string
+          created_at: string
+          id: string
+          rating: number
+          shop_id: string
+          updated_at: string
+        }
+        Insert: {
+          buyer_id: string
+          comment?: string
+          created_at?: string
+          id?: string
+          rating: number
+          shop_id: string
+          updated_at?: string
+        }
+        Update: {
+          buyer_id?: string
+          comment?: string
+          created_at?: string
+          id?: string
+          rating?: number
+          shop_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shop_reviews_buyer_id_fkey"
+            columns: ["buyer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shop_reviews_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shops: {
         Row: {
           cover_url: string | null
@@ -1965,6 +2010,10 @@ export type Database = {
       start_job: { Args: { p_job: string }; Returns: undefined }
       submit_product_review: {
         Args: { p_comment: string; p_item: string; p_rating: number }
+        Returns: string
+      }
+      submit_shop_review: {
+        Args: { p_comment: string; p_rating: number; p_shop: string }
         Returns: string
       }
       submit_review: {
