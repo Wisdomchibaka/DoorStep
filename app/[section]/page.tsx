@@ -172,6 +172,13 @@ export default async function Section({ params, searchParams }: Props) {
       <div className="travel-secondary-links">
         <Link className={tab === 'vehicles' ? 'selected' : ''} href={tabHref('vehicles')}>All vehicle listings</Link>
         <Link className={tab === 'requests' ? 'selected' : ''} href={tabHref('requests')}>Browse customer requests</Link>
+        <details className="travel-post-menu">
+          <summary className="travel-post-button"><span aria-hidden="true">🚐</span>Post Trip / Parcel</summary>
+          <div className="travel-post-options">
+            <Link href="/create?type=vehicle">List a vehicle or trip</Link>
+            <Link href="/create?type=request&requestType=parcel">Post a parcel request</Link>
+          </div>
+        </details>
       </div>
       <div id="travel-results" className="travel-results">
         <div className="travel-results-heading">
@@ -275,13 +282,6 @@ export default async function Section({ params, searchParams }: Props) {
               })}</div>
             : <Empty>{from || to || date ? 'No travel options match your route and date.' : 'No listings in this section yet. Check another travel service or post one.'}</Empty>}
       </div>
-      <details className="travel-post-menu">
-        <summary className="travel-post-button"><span aria-hidden="true">🚐</span>Post Trip / Parcel</summary>
-        <div className="travel-post-options">
-          <Link href="/create?type=vehicle">List a vehicle or trip</Link>
-          <Link href="/create?type=request&requestType=parcel">Post a parcel request</Link>
-        </div>
-      </details>
     </>
   } else if (section === 'orders' || section === 'me' || section === 'cart' || section === 'create') {
     const { db, user } = await currentUser()
