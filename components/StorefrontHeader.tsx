@@ -1,12 +1,11 @@
 import Link from 'next/link'
 import { Bag, type BagItem } from '@/components/Bag'
-import type { Category, StoreInfo } from '@/lib/storefront-types'
+import type { StoreInfo } from '@/lib/storefront-types'
 import type { User } from '@supabase/supabase-js'
 import { LiveStoreStatus } from '@/components/LiveStoreStatus'
 
-export function StorefrontHeader({ store, categories, initialItems, authenticated, user, accountName, avatarUrl, accountInitials, searchValue, searchAction, searchPlaceholder, selectedCategory }: {
+export function StorefrontHeader({ store, initialItems, authenticated, user, accountName, avatarUrl, accountInitials, searchValue, searchAction, searchPlaceholder, selectedCategory }: {
   store: StoreInfo
-  categories: Category[]
   initialItems: BagItem[]
   authenticated: boolean
   user: User | null
@@ -47,10 +46,5 @@ export function StorefrontHeader({ store, categories, initialItems, authenticate
         </Link>
       </div>
     </div>
-    <nav className="storefront-category-nav" aria-label={store.name+' categories'}>
-      <Link className={!selectedCategory ? 'selected' : ''} href={'/shops/'+store.id}>All products</Link>
-      {categories.map(category => <Link className={selectedCategory === category.name ? 'selected' : ''} key={category.id}
-        href={'/shops/'+store.id+'?category='+encodeURIComponent(category.name)}>{category.name}</Link>)}
-    </nav>
   </header>
 }

@@ -14,7 +14,7 @@ import { createClient } from '@/lib/supabase/server'
 import { displayShopName, displayShopText } from '@/lib/brand'
 import { StorefrontCatalog } from '@/components/StorefrontCatalog'
 import { ShopProductManager } from '@/components/ShopProductManager'
-import type { Category, StoreInfo } from '@/lib/storefront-types'
+import type { StoreInfo } from '@/lib/storefront-types'
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string; id: string }> }): Promise<Metadata> {
   const { section, id } = await params
@@ -69,7 +69,6 @@ export default async function Detail({ params, searchParams }: {
   let searchCategory = ''
   let content: React.ReactNode
   let frameStorefront: StoreInfo | undefined
-  let frameCategories: Category[] = []
   let frameSelectedCategory = ''
   if (section === 'orders') return <OrderDetail id={id} error={error}/>
   if (section === 'jobs') return <JobDetail id={id} error={error}/>
@@ -151,7 +150,6 @@ export default async function Detail({ params, searchParams }: {
         })
     const products = catalogResult.error ? [] : catalogResult.products
     const storeCategories = (shopCategories || []).map(category => ({id:category.id,name:category.name,sort_order:category.sort_order}))
-    frameCategories = storeCategories
     frameSelectedCategory = selectedCategory?.name || ''
     const filters = {
       query:query.q || '',
@@ -216,5 +214,5 @@ export default async function Detail({ params, searchParams }: {
     </>
   } else notFound()
   return <Frame searchAction={searchAction} searchPlaceholder={searchPlaceholder} searchValue={searchValue} searchCategory={searchCategory}
-    initialUser={user} storefront={frameStorefront} storeCategories={frameCategories} selectedCategory={frameSelectedCategory}>{content}</Frame>
+    initialUser={user} storefront={frameStorefront} selectedCategory={frameSelectedCategory}>{content}</Frame>
 }

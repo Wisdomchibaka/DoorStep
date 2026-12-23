@@ -6,9 +6,9 @@ import { createClient } from '@/lib/supabase/server'
 import { quoteLines } from '@/lib/pricing'
 import type { User } from '@supabase/supabase-js'
 import { StorefrontHeader } from '@/components/StorefrontHeader'
-import type { Category, StoreInfo } from '@/lib/storefront-types'
+import type { StoreInfo } from '@/lib/storefront-types'
 
-export async function Frame({ children, full = false, searchValue = '', searchAction = '/search', searchPlaceholder = 'Search products and shops', searchCategory = '', initialUser, storefront, storeCategories = [], selectedCategory = '' }: {
+export async function Frame({ children, full = false, searchValue = '', searchAction = '/search', searchPlaceholder = 'Search products and shops', searchCategory = '', initialUser, storefront, selectedCategory = '' }: {
   children: React.ReactNode
   full?: boolean
   searchValue?: string
@@ -17,7 +17,6 @@ export async function Frame({ children, full = false, searchValue = '', searchAc
   searchCategory?: string
   initialUser?: User | null
   storefront?: StoreInfo
-  storeCategories?: Category[]
   selectedCategory?: string
 }) {
   const supabase = await createClient()
@@ -64,7 +63,7 @@ export async function Frame({ children, full = false, searchValue = '', searchAc
   }
   return <div className={'shell '+(full ? 'full ' : '')+(storefront ? 'storefront-shell' : '')}>
     {storefront
-      ? <StorefrontHeader store={storefront} categories={storeCategories} initialItems={bagItems} authenticated={Boolean(user)} user={user}
+      ? <StorefrontHeader store={storefront} initialItems={bagItems} authenticated={Boolean(user)} user={user}
           accountName={accountName} avatarUrl={avatarUrl} accountInitials={accountInitials} searchValue={searchValue}
           searchAction={searchAction} searchPlaceholder={searchPlaceholder} selectedCategory={selectedCategory}/>
       : <header className="top"><Link className="brand" href="/shop">DoorStep<span>·</span></Link>

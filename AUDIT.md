@@ -10,11 +10,13 @@
 
 **Phase 2 release update (2026-12-23):** The approved catalog and seller-product controls are deployed to `https://doorsteptech.vercel.app` from main commit `0fa4a72`. The four catalog/privacy/product migrations are applied to production project `zqsbbghwyuunsflirzpo`. Catalogs use server-side 24-item paging, rating summaries, sale prices, available stock, grid/list layouts and filters. Owners can edit products, adjust base or variant stock subject to cart reservations, and archive/restore products without losing order history. PGlite tests, typecheck, production build and live route checks pass. The live storefront retains DoorStep's white surfaces and green accents; production browser checks at 320, 360, 390 and 430px found no horizontal overflow. Live Realtime and signed-in seller workflows were not manually exercised.
 
+**Storefront navigation refinement (2026-12-23):** Removed the redundant green category strip from the shop header; category selection remains in the catalog filters and quick-filter chips.
+
 ## Summary
 
-The shop directory links to `/shops/{uuid}`, where a shop-specific header, category navigation, filters and product grid already exist. The supplied images are a layout reference, not a match for the current page. The earlier audit found no seller edit or stock controls; Phase 2 has since added product editing, stock management and safe archival.
+The shop directory links to `/shops/{uuid}`, where a shop-specific header, catalog filters and product grid are available. The redundant header category strip was removed; category filters and quick-filter chips remain. The supplied images are a layout reference, not a match for the current page. The earlier audit found no seller edit or stock controls; Phase 2 has since added product editing, stock management and safe archival.
 
-**Phases 1 and 2 are implemented locally.** Keep existing private seller fields and historical data; product removal is archival, not a destructive delete.
+**Phases 1 and 2 are deployed.** Keep existing private seller fields and historical data; product removal is archival, not a destructive delete.
 
 The checkout is currently pay-on-delivery, without escrow or seller earnings. There is no buyer-to-shop chat implementation; those remain separate phases.
 
