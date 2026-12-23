@@ -57,13 +57,28 @@ export default async function Section({ params, searchParams }: Props) {
       </>}
       {!q.category && <section><h2>{section === 'shop' ? 'Shops' : 'Matching shops'}</h2>
         {shopsError ? <Empty>Could not load shops. Please try again.</Empty> : matchingShops.length ? <div className="shop-grid">{matchingShops.map(s =>
-          <article className="card shop-card" key={s.id}>
-            <Link className="shop-card-main" href={'/shops/'+s.id}>
-              <span className="shop-card-title"><span className="avatar">{s.name.trim().slice(0,2).toUpperCase()}</span><span><strong>{displayShopName(s.name)}</strong><small>{s.location}</small></span></span>
-              {s.tagline && <span className="shop-story">{displayShopText(s.name,s.tagline)}</span>}{s.story && <span className="shop-story">{displayShopText(s.name,s.story)}</span>}
-              <span className="shop-card-meta">Visit shop ›</span>
-            </Link>
-          </article>
+          <Link className="card shop-card" href={'/shops/'+s.id} key={s.id}>
+            <span className="shop-card-cover">
+              {s.cover_url && <img src={s.cover_url} alt="" className="shop-card-cover-image"/>}
+              <span className="shop-card-cover-shade" aria-hidden="true"/>
+              <span className="shop-card-logo">
+                {s.logo_url
+                  ? <img src={s.logo_url} alt="" />
+                  : <span aria-hidden="true">{s.name.trim().slice(0,2).toUpperCase()}</span>}
+              </span>
+            </span>
+            <span className="shop-card-body">
+              <span className="shop-card-heading">
+                <span className="shop-card-identity">
+                  <strong>{displayShopName(s.name)}</strong>
+                  {s.location && <small className="shop-card-location">{s.location}</small>}
+                </span>
+                <span className="shop-card-open" aria-hidden="true">↗</span>
+              </span>
+              {(s.tagline || s.story) && <span className="shop-story">{displayShopText(s.name,s.tagline || s.story || '')}</span>}
+              <span className="shop-card-meta">Visit shop <span aria-hidden="true">→</span></span>
+            </span>
+          </Link>
         )}</div> : <Empty>{term ? 'No matching shops.' : 'No shops published yet.'}</Empty>}
       </section>}
       <section><h2>{section === 'shop' ? 'New arrivals' : 'Products'}</h2>
