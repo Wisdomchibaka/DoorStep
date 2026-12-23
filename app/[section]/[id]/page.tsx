@@ -14,6 +14,7 @@ import { createClient } from '@/lib/supabase/server'
 import { displayShopName, displayShopText } from '@/lib/brand'
 import { StorefrontCatalog } from '@/components/StorefrontCatalog'
 import { ShopProductManager } from '@/components/ShopProductManager'
+import { ShopEngagement } from '@/components/ShopEngagement'
 import type { StoreInfo } from '@/lib/storefront-types'
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string; id: string }> }): Promise<Metadata> {
@@ -75,13 +76,16 @@ export default async function Detail({ params, searchParams }: {
   if (section === 'products') {
     const { data: p } = await db.from('product_storefront').select('*').eq('id',id).eq('status','active').maybeSingle()
     if (!p) notFound()
-    const [{ data: photos },{ data: shop },{ data: price },{ data: reviews },{ data: variants }] = await Promise.all([
+    const [{ data: photos },{ data: shop },{ data: price },{ data: reviews },{ data: variants },{ data: privateShop,error: privateShopError }] = await Promise.all([
       db.from('product_photos').select('url').eq('product_id',id).order('sort_order'),
       db.from('shop_storefront').select('name').eq('id',p.shop_id).maybeSingle(),
       db.from('product_catalog_prices').select('price_mwk').eq('product_id',id).is('variant_id',null).maybeSingle(),
       db.from('product_reviews_public').select('id,rating,comment').eq('product_id',id),
-      db.from('product_options').select('id,label,price_mwk,stock').eq('product_id',id).order('created_at')
+      db.from('product_options').select('id,label,price_mwk,stock').eq('product_id',id).order('created_at'),
+      user ? db.from('shop_owner_details').select('owner_id').eq('id',p.shop_id).maybeSingle() : Promise.resolve({data:null,error:null})
     ])
+    if (privateShopError) throw privateShopError
+    const isOwner = Boolean(privateShop?.owner_id && privateShop.owner_id === user?.id)
     const startingPrice = variants?.length ? Math.min(...variants.map(variant => Number(variant.price_mwk))) : Number(price?.price_mwk ?? p.price_mwk)
     content = <>
       <div className="crumb"><Link href="/shop">Shop</Link> › {p.title}</div>
@@ -91,11 +95,20 @@ export default async function Detail({ params, searchParams }: {
       <Link className="small-link" href={'/shops/'+p.shop_id}>{shop?.name ? displayShopName(shop.name) : 'View shop'} ›</Link>
       <p>{p.description}</p>
       <section className="product-purchase" aria-label="Purchase options">
-        <AddToBag product={{product_id:id,title:p.title,price_mwk:startingPrice,photo:photos?.[0]?.url || null}} variants={variants?.map(variant => ({...variant,price_mwk:Number(variant.price_mwk)})) || []} authenticated={Boolean(user)} returnTo={'/products/'+id}/>
-        <div className="product-secondary-actions">
-          <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action>
-          <Share title={p.title+' · '+(shop?.name ? displayShopName(shop.name) : 'DoorStep')} description={'See '+p.title+' from '+(shop?.name ? displayShopName(shop.name) : 'this shop')+' on DoorStep.'} url={'/products/'+id}/>
-        </div>
+        {isOwner
+          ? <div className="product-owner-actions">
+              <Share title={p.title+' · '+(shop?.name ? displayShopName(shop.name) : 'DoorStep')}
+                description={'See '+p.title+' from '+(shop?.name ? displayShopName(shop.name) : 'this shop')+' on DoorStep.'}
+                url={'/products/'+id} label="Share on WhatsApp"/>
+              <Link className="secondary" href={'/shops/'+p.shop_id+'#products'}>Manage product</Link>
+            </div>
+          : <AddToBag product={{product_id:id,title:p.title,price_mwk:startingPrice,photo:photos?.[0]?.url || null}} variants={variants?.map(variant => ({...variant,price_mwk:Number(variant.price_mwk)})) || []} authenticated={Boolean(user)} returnTo={'/products/'+id}/>}
+        {!isOwner && <div className="product-secondary-actions">
+            <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action>
+            <Share title={p.title+' · '+(shop?.name ? displayShopName(shop.name) : 'DoorStep')}
+              description={'See '+p.title+' from '+(shop?.name ? displayShopName(shop.name) : 'this shop')+' on DoorStep.'}
+              url={'/products/'+id}/>
+        </div>}
       </section>
       <section><h2>Reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet.</Empty>}</section>
     </>
@@ -113,6 +126,27 @@ export default async function Detail({ params, searchParams }: {
     searchValue = query.q || ''
     searchCategory = selectedCategory?.name || ''
     const owner = Boolean(privateShop && user?.id === privateShop.owner_id)
+    const [reviewSummaryResult,shopReviewsResult,ownReviewResult,followResult,orderResult] = await Promise.all([
+      db.from('shop_review_summary').select('average_rating,review_count').eq('shop_id',id).maybeSingle(),
+      db.from('shop_reviews_public').select('id,rating,comment,created_at').eq('shop_id',id).order('created_at',{ascending:false}).limit(8),
+      user && !owner
+        ? db.from('shop_reviews').select('rating,comment').eq('shop_id',id).eq('buyer_id',user.id).maybeSingle()
+        : Promise.resolve({data:null,error:null}),
+      user && !owner
+        ? db.from('follows').select('shop_id').eq('user_id',user.id).eq('shop_id',id).maybeSingle()
+        : Promise.resolve({data:null,error:null}),
+      user && !owner
+        ? db.from('orders').select('id').eq('buyer_id',user.id).eq('shop_id',id).eq('status','received').limit(1).maybeSingle()
+        : Promise.resolve({data:null,error:null})
+    ])
+    const engagementError = reviewSummaryResult.error || shopReviewsResult.error
+      || ownReviewResult.error || followResult.error || orderResult.error
+    if (engagementError) throw engagementError
+    const reviewSummary = reviewSummaryResult.data
+    const shopReviews = shopReviewsResult.data
+    const ownReview = ownReviewResult.data
+    const followedShop = followResult.data
+    const receivedOrder = orderResult.data
     const store: StoreInfo = {
       id,
       name:displayShopName(shop.name),
@@ -175,9 +209,14 @@ export default async function Detail({ params, searchParams }: {
         <Link className="primary" href={'/create?type=product&shop='+id}>Add a product</Link>
         <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop</Link>
       </div>}
+      <ShopEngagement shopId={id}
+        averageRating={reviewSummary?.average_rating == null ? null : Number(reviewSummary.average_rating)}
+        reviewCount={Number(reviewSummary?.review_count || 0)} reviews={shopReviews || []}
+        ownReview={ownReview || null} isOwner={owner} authenticated={Boolean(user)}
+        isFollowing={Boolean(followedShop)} canReview={Boolean(receivedOrder)}/>
       <StorefrontCatalog store={store} categories={storeCategories} products={products}
         filters={filters} totalCount={catalogResult.totalCount} page={page} pageSize={catalogResult.pageSize}
-        authenticated={Boolean(user)} error={catalogResult.error} filterErrorMessage={filterErrorMessage}/>
+        authenticated={Boolean(user)} isOwner={owner} error={catalogResult.error} filterErrorMessage={filterErrorMessage}/>
       {owner && <section className="seller-dashboard">
         <h2>Seller dashboard</h2><nav className="segments wrap"><a href="#products">Products</a><a href="#categories">Categories</a><a href="#orders">Orders</a><a href="#messages">Messages</a><a href="#settings">Settings</a></nav>
         <div id="products" className="card seller-products">

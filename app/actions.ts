@@ -53,10 +53,14 @@ export async function perform(form: FormData) {
       const variantId = value(form,'variant_id')
       if (variantId && !uuid(variantId)) throw new Error('Choose a valid product option.')
       const [{ data: product, error: productError },{ data: variants, error: variantsError }] = await Promise.all([
-        supabase.from('product_storefront').select('id,stock').eq('id',id).eq('status','active').maybeSingle(),
+        supabase.from('product_storefront').select('id,stock,shop_id').eq('id',id).eq('status','active').maybeSingle(),
         supabase.from('product_options').select('id,stock').eq('product_id',id)
       ])
       if (productError || variantsError || !product) throw new Error('This product is no longer available.')
+      const { data: privateShop, error: privateShopError } = await supabase.from('shop_owner_details')
+        .select('owner_id').eq('id',product.shop_id).maybeSingle()
+      if (privateShopError) throw privateShopError
+      if (privateShop?.owner_id === user.id) throw new Error('You cannot add your own product to your bag.')
       if (variantId) {
         const variant = variants?.find(row => row.id === variantId)
         if (!variant) throw new Error('This product option is no longer available.')
@@ -119,6 +123,17 @@ export async function perform(form: FormData) {
         : await supabase.rpc('complete_job',{p_job:id})
       if (error) throw error
       destination = '/jobs/'+id
+    } else if (action === 'shopReview') {
+      const rating = Number(value(form,'rating'))
+      if (!Number.isSafeInteger(rating) || rating < 1 || rating > 5)
+        throw new Error('Choose a rating from 1 to 5.')
+      const comment = value(form,'comment')
+      if (comment.length > 1000) throw new Error('Shop reviews must be 1000 characters or fewer.')
+      const { error } = await supabase.rpc('submit_shop_review',{
+        p_shop:id,p_rating:rating,p_comment:comment
+      })
+      if (error) throw error
+      destination = '/shops/'+id
     } else if (action === 'reviewJob') {
       const rating = number(form,'rating')
       if (rating > 5) throw new Error('Rating must be between 1 and 5.')
