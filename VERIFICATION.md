@@ -30,7 +30,7 @@ Auth cookies are configured for persistent, auto-refreshed sessions with a 400-d
 
 ## Shop contact privacy (2026-12-23)
 
-The approved Phase 1 changes are local-only on `feature/shop-contact-privacy`. Validation completed:
+The approved Phase 1 changes were initially implemented on `feature/shop-contact-privacy` and validated locally. During that initial phase, no remote project was queried or changed. The privacy migration has since been applied to production as part of the combined shop release. Initial validation completed:
 
 ```sh
 node tests/pglite/validate.cjs
@@ -39,7 +39,7 @@ npm run build
 git diff --check
 ```
 
-The PGlite suite applies the new migration, repeats seed data, checks sanitized public projections, verifies phone/email/social-link detection and ordinary product text, and runs existing shop/RLS/security checks. No remote project was queried or changed; these changes have not been pushed or deployed.
+The PGlite suite applied the migration, repeated seed data, checked sanitized public projections, verified phone/email/social-link detection and ordinary product text, and ran existing shop/RLS/security checks.
 
 ## Shop catalog and seller tools (Phase 2)
 
@@ -53,4 +53,8 @@ git diff --check
 
 The PGlite suite covers the shop catalog paging/filter data and seller ownership, base/variant stock reservations, archive/restore, order-history retention and unused-draft cleanup. A production build passed in an isolated project copy with webpack (`npm run build -- --webpack`) to avoid touching the `.next` directory used by the existing development server.
 
-A mock-data production preview was checked at desktop and 320, 360, 390 and 430px; no horizontal overflow was found, and grid/list switching worked. The mock API does not provide Supabase Realtime, and no signed-in seller browser session was used. No remote Supabase database was accessed or changed; the migration has not been applied remotely, and changes have not been pushed or deployed.
+A mock-data preview was checked at desktop and 320, 360, 390 and 430px; no horizontal overflow was found, and grid/list switching worked. The mock API did not provide Supabase Realtime, and no signed-in seller browser session was used.
+
+## Production release
+
+The four pending migrations were applied to Supabase project `zqsbbghwyuunsflirzpo`. PR [#11](https://github.com/Wisdomchibaka/DoorStep/pull/11) was merged to `main` as `0fa4a72`, and Vercel production deployment `doorstep-jlkv52t84-wisdomchibaka.vercel.app` is Ready and serves `https://doorsteptech.vercel.app`. Live shop and product routes render; the public shop header no longer exposes seller phone or WhatsApp contacts. The live catalog was checked at 320, 360, 390 and 430px with no horizontal overflow. A signed-in seller workflow and live Realtime stock updates still need a real-account manual check.
