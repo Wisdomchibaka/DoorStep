@@ -135,13 +135,18 @@ export async function catalog(options: {
 }
 export async function listings() {
   const db = await createClient()
-  const [{ data, error }, { data: ratings }] = await Promise.all([
+  const [{ data, error }, { data: ratings, error: ratingsError }] = await Promise.all([
     db.from('active_listings').select('*').limit(100),
     db.from('driver_rating_summary').select('*')
   ])
-  return { error: !!error, listings: (data || []).map(l => {
+  const ownerIds = [...new Set((data || []).map(listing => listing.owner_id).filter((id): id is string => Boolean(id)))]
+  const { data: profiles, error: profilesError } = ownerIds.length
+    ? await db.from('public_profiles').select('id,full_name,avatar_url,is_verified').in('id',ownerIds)
+    : {data:[],error:null}
+  return { error: !!error || !!ratingsError || !!profilesError, listings: (data || []).map(l => {
     const rating = ratings?.find(r => r.driver_id === l.owner_id && r.rating_group === (l.vehicle_type === 'kabaza' ? 'motorbike' : 'car_truck'))
-    return { ...l, rating: rating?.average_rating, reviews: rating?.review_count }
+    const driver = profiles?.find(profile => profile.id === l.owner_id) || null
+    return { ...l, driver, rating: rating?.average_rating, reviews: rating?.review_count }
   }) }
 }
 export async function currentUser() {
