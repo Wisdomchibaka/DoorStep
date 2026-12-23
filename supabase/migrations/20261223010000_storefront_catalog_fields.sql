@@ -73,7 +73,10 @@ on conflict(id) do update set
   opening_hours=excluded.opening_hours,warranty_note=excluded.warranty_note,
   pickup_note=excluded.pickup_note;
 
-create or replace view public.shop_storefront
+drop view if exists public.shop_rating_summary;
+drop view if exists public.shop_storefront;
+
+create view public.shop_storefront
   with (security_invoker=true,security_barrier=true) as
 select id,name,slug,story,tagline,logo_url,cover_url,location,phone,whatsapp,email,
   published_at,created_at,opening_hours,warranty_note,pickup_note
