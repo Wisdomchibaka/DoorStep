@@ -12,7 +12,6 @@ import { quoteLines } from '@/lib/pricing'
 import { displayShopName, displayShopText } from '@/lib/brand'
 
 type Props = { params: Promise<{ section: string }>, searchParams: Promise<Record<string,string | undefined>> }
-const categories = [['Crafts','crafts'],['Fashion','fashion'],['Fresh Food','food'],['Electronics','electronics']]
 export default async function Section({ params, searchParams }: Props) {
   const { section } = await params
   const q = await searchParams
@@ -50,8 +49,6 @@ export default async function Section({ params, searchParams }: Props) {
     content = <>
       {section === 'shop' ? <>
         <Heading title="Shop" sub="Discover local shops and products."/>
-        <section><h2>Categories</h2><div className="category-grid">{categories.map(([label,image]) =>
-          <Link key={label} className="category" href={'/search?category='+encodeURIComponent(label)}><Photo src={'/images/'+image+'.png'} label={label}/><strong>{label}</strong></Link>)}</div></section>
       </> : <>
         <Heading title={q.category || (term ? 'Search results' : 'Search')}/>
       </>}
