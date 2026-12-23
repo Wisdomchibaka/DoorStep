@@ -20,6 +20,9 @@ async function setup(db){
     "($2,'retirement-buyer@example.invalid','authenticated','authenticated','{\"full_name\":\"Retirement fixture buyer\"}',now(),now())",
     [ids.owner,ids.buyer]
   );
+  // Seed the pre-retirement state without invoking the legacy directory trigger;
+  // the retirement migration replaces that trigger and rebuilds the directory.
+  await db.exec("drop trigger if exists sync_shop_public_directory on public.shops");
   await db.query(
     "insert into public.shops(id,owner_id,name,slug,location,shop_type,status,approval_status,logo_url) " +
     "values ($1,$3,'Fixture wholesale shop','fixture-wholesale','Lilongwe','wholesale','published','approved', " +

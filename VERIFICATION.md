@@ -27,3 +27,30 @@ The cleanup migration is applied to production project `zqsbbghwyuunsflirzpo`. P
 Local validation passes: `node tests/pglite/validate.cjs`, `npm run typecheck`, `npm run build`, focused brand tests, and `git diff --check`. The production deployment is Ready at `https://doorsteptech.vercel.app`.
 
 Auth cookies are configured for persistent, auto-refreshed sessions with a 400-day maximum age and `Secure` in production. The signed-in account link is in the top header beside the basket; the bottom navigation no longer includes `Me`. Sign-in persistence across device restarts still requires a real-account manual check.
+
+## Shop contact privacy (2026-12-23)
+
+The approved Phase 1 changes are local-only on `feature/shop-contact-privacy`. Validation completed:
+
+```sh
+node tests/pglite/validate.cjs
+npm run typecheck
+npm run build
+git diff --check
+```
+
+The PGlite suite applies the new migration, repeats seed data, checks sanitized public projections, verifies phone/email/social-link detection and ordinary product text, and runs existing shop/RLS/security checks. No remote project was queried or changed; these changes have not been pushed or deployed.
+
+## Shop catalog and seller tools (Phase 2)
+
+Implemented locally. Validation completed:
+
+```sh
+node tests/pglite/validate.cjs
+npm run typecheck
+git diff --check
+```
+
+The PGlite suite covers the shop catalog paging/filter data and seller ownership, base/variant stock reservations, archive/restore, order-history retention and unused-draft cleanup. A production build passed in an isolated project copy with webpack (`npm run build -- --webpack`) to avoid touching the `.next` directory used by the existing development server.
+
+A mock-data production preview was checked at desktop and 320, 360, 390 and 430px; no horizontal overflow was found, and grid/list switching worked. The mock API does not provide Supabase Realtime, and no signed-in seller browser session was used. No remote Supabase database was accessed or changed; the migration has not been applied remotely, and changes have not been pushed or deployed.

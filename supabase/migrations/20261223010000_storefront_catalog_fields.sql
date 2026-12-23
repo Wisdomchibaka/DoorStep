@@ -73,7 +73,10 @@ on conflict(id) do update set
   opening_hours=excluded.opening_hours,warranty_note=excluded.warranty_note,
   pickup_note=excluded.pickup_note;
 
-create or replace view public.shop_storefront
+drop view if exists public.shop_rating_summary;
+drop view if exists public.shop_storefront;
+
+create view public.shop_storefront
   with (security_invoker=true,security_barrier=true) as
 select id,name,slug,story,tagline,logo_url,cover_url,location,phone,whatsapp,email,
   published_at,created_at,opening_hours,warranty_note,pickup_note
@@ -81,7 +84,9 @@ from doorstep_private.shop_public_directory;
 revoke all on public.shop_storefront from public,anon,authenticated;
 grant select on public.shop_storefront to anon,authenticated;
 
-create or replace view public.shop_owner_details
+drop view if exists public.shop_owner_details;
+
+create view public.shop_owner_details
   with (security_barrier=true) as
 select s.id,s.owner_id,s.name,s.slug,s.story,s.tagline,s.logo_url,s.cover_url,s.location,
   s.status,s.approval_status,s.phone,s.whatsapp,s.email,s.show_phone,s.show_whatsapp,s.show_email,
@@ -92,7 +97,9 @@ where s.owner_id=(select auth.uid()) or (select doorstep_private.is_admin());
 revoke all on public.shop_owner_details from public,anon,authenticated;
 grant select on public.shop_owner_details to authenticated;
 
-create or replace view public.product_storefront with (security_barrier=true) as
+drop view if exists public.product_storefront;
+
+create view public.product_storefront with (security_barrier=true) as
 select p.id,p.shop_id,p.category_id,p.title,p.description,p.price_mwk,p.stock,p.status,
   p.created_at,p.updated_at,p.unit,p.brand
 from public.products p

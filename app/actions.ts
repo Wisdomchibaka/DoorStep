@@ -53,8 +53,8 @@ export async function perform(form: FormData) {
       const variantId = value(form,'variant_id')
       if (variantId && !uuid(variantId)) throw new Error('Choose a valid product option.')
       const [{ data: product, error: productError },{ data: variants, error: variantsError }] = await Promise.all([
-        supabase.from('products').select('id,stock').eq('id',id).eq('status','active').maybeSingle(),
-        supabase.from('product_variants').select('id,stock').eq('product_id',id)
+        supabase.from('product_storefront').select('id,stock').eq('id',id).eq('status','active').maybeSingle(),
+        supabase.from('product_options').select('id,stock').eq('product_id',id)
       ])
       if (productError || variantsError || !product) throw new Error('This product is no longer available.')
       if (variantId) {
@@ -185,7 +185,6 @@ export async function perform(form: FormData) {
         whatsapp = String(profile?.phone_whatsapp || '').trim()
       }
       const email = value(form,'email').toLowerCase()
-      if (!whatsapp) throw new Error('Add a WhatsApp number so customers can contact your shop.')
       if (phone && !/^\+?[0-9 ()-]{7,32}$/.test(phone)) throw new Error('Enter a valid phone number.')
       if (whatsapp && !/^\+?[0-9 ()-]{7,32}$/.test(whatsapp)) throw new Error('Enter a valid WhatsApp number.')
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.')
@@ -209,8 +208,6 @@ export async function perform(form: FormData) {
         phone:phone || null, whatsapp:whatsapp || null, email:email || null,
         opening_hours:openingHours, warranty_note:warrantyNote, pickup_note:pickupNote,
         opening_hours_json:openingHoursJson, low_stock_threshold:lowStockThreshold,
-        show_phone:value(form,'show_phone') === 'on', show_whatsapp:true,
-        show_email:value(form,'show_email') === 'on'
       }
       const result = action === 'updateShop'
         ? await supabase.from('shops').update({ ...details, ...(logo ? {logo_url:logo} : {}), ...(cover ? {cover_url:cover} : {}) }).eq('id',id).select('id').single()
@@ -274,7 +271,7 @@ export async function perform(form: FormData) {
       if (categoryName.length > 60) throw new Error('Category names must be at most 60 characters.')
       let categoryId: string | null = null
       if (categoryName) {
-        const { data: existing, error: categoryError } = await supabase.from('categories').select('id').eq('shop_id',shop).eq('name',categoryName).maybeSingle()
+        const { data: existing, error: categoryError } = await supabase.from('category_storefront').select('id').eq('shop_id',shop).eq('name',categoryName).maybeSingle()
         if (categoryError) throw categoryError
         if (existing) categoryId = existing.id
         else {
@@ -301,11 +298,56 @@ export async function perform(form: FormData) {
         const { error: variantError } = await supabase.from('product_variants').insert(variants.map(variant => ({product_id:product.id,...variant})))
         if (variantError) throw variantError
       }
-      const { data: published, error: publishError } = await supabase.from('products').update({status:'active'}).eq('id',product.id).eq('shop_id',shop).select('id').single()
+      const { error: publishError } = await supabase.rpc('set_shop_product_status',{
+        p_shop:shop,p_product:product.id,p_status:'active'
+      })
       if (publishError) throw publishError
-      if (!published) throw new Error('Could not publish the product.')
       cleanupProductId = ''
       destination = '/products/'+product.id
+    } else if (action === 'productUpdate') {
+      const shop = value(form,'shop')
+      if (!uuid(shop) || !id) throw new Error('Select a product and shop.')
+      const { data: ownedShop, error: shopError } = await supabase.from('shop_owner_details')
+        .select('id').eq('id',shop).eq('owner_id',user.id).maybeSingle()
+      if (shopError || !ownedShop) throw new Error('You can only edit products in your own shop.')
+      const title = value(form,'title')
+      const brand = value(form,'brand')
+      const description = value(form,'description')
+      const unit = value(form,'unit')
+      const categoryId = value(form,'category_id')
+      if (!title || title.length > 180) throw new Error('Enter a product name up to 180 characters.')
+      if (brand.length > 80) throw new Error('Brand names must be at most 80 characters.')
+      if (description.length > 3000) throw new Error('Product descriptions must be at most 3,000 characters.')
+      if (!unit || unit.length > 40) throw new Error('Enter a valid unit.')
+      if (categoryId && !uuid(categoryId)) throw new Error('Choose a valid product category.')
+      if (categoryId) {
+        const { data: category, error: categoryError } = await supabase.from('category_storefront')
+          .select('id').eq('id',categoryId).eq('shop_id',shop).maybeSingle()
+        if (categoryError || !category) throw new Error('Choose a category from this shop.')
+      }
+      const { data: updated, error } = await supabase.from('products').update({
+        title,brand,description,unit,price_mwk:number(form,'price'),category_id:categoryId || null
+      }).eq('id',id).eq('shop_id',shop).select('id').maybeSingle()
+      if (error || !updated) throw error || new Error('Product not found or not owned by you.')
+      destination = '/shops/'+shop+'#products'
+    } else if (action === 'productStock') {
+      const shop = value(form,'shop')
+      const variantId = value(form,'variant_id')
+      const stock = Number(value(form,'stock'))
+      if (!uuid(shop) || !id || variantId && !uuid(variantId)) throw new Error('Select a valid product option.')
+      if (!Number.isSafeInteger(stock) || stock < 0 || stock > 1000000000) throw new Error('Enter a valid stock quantity.')
+      const { error } = await supabase.rpc('set_shop_product_stock',{
+        p_shop:shop,p_product:id,p_variant:variantId || null,p_stock:stock
+      })
+      if (error) throw error
+      destination = '/shops/'+shop+'#products'
+    } else if (action === 'productStatus') {
+      const shop = value(form,'shop')
+      const status = value(form,'status')
+      if (!uuid(shop) || !id || !['active','archived'].includes(status)) throw new Error('Select a valid product status.')
+      const { error } = await supabase.rpc('set_shop_product_status',{p_shop:shop,p_product:id,p_status:status})
+      if (error) throw error
+      destination = '/shops/'+shop+'#products'
     } else if (action === 'vehicle') {
       const type = value(form,'type')
       if (!['kabaza','car','minibus','truck_1t','truck_2t','truck_3t'].includes(type)) throw new Error('Invalid vehicle type.')
@@ -337,14 +379,22 @@ export async function perform(form: FormData) {
   } catch (error) {
     failure = typeof error === 'object' && error && 'message' in error ? String(error.message) : 'The request could not be completed.'
     if (cleanupProductId) {
-      await supabase.from('products').delete().eq('id',cleanupProductId).eq('shop_id',value(form,'shop'))
-      if (cleanupPhotoPaths.length) await supabase.storage.from('product-photos').remove(cleanupPhotoPaths)
+      const { error: cleanupError } = await supabase.rpc('delete_shop_draft_product',{
+        p_shop:value(form,'shop'),p_product:cleanupProductId
+      })
+      if (cleanupError) failure += ' A draft product may remain: '+cleanupError.message
+      if (cleanupPhotoPaths.length) {
+        const { error: photoCleanupError } = await supabase.storage.from('product-photos').remove(cleanupPhotoPaths)
+        if (photoCleanupError) failure += ' Some uploaded product photos could not be removed: '+photoCleanupError.message
+      }
     }
   }
   if (failure) {
     const back = value(form,'returnTo')
     const allowed = /^\/(create|cart|me|travel|move|products\/[0-9a-f-]+|shops\/[0-9a-f-]+|vehicles\/[0-9a-f-]+|orders\/[0-9a-f-]+|jobs\/[0-9a-f-]+)(\?[^#]*)?$/i
-    redirect((allowed.test(back) ? back : '/me')+(back.includes('?') && allowed.test(back) ? '&' : '?')+'error='+encodeURIComponent(failure))
+    const [backPath,fragment] = back.split('#',2)
+    const safeBack = allowed.test(backPath) ? backPath : '/me'
+    redirect(safeBack+(safeBack.includes('?') ? '&' : '?')+'error='+encodeURIComponent(failure)+(fragment ? '#'+fragment : ''))
   }
   revalidatePath('/', 'layout')
   redirect(destination)
@@ -359,8 +409,8 @@ export async function mergeGuestBag(entries: Array<{ productId: string, variantI
   if (!valid.length) return false
   const productIds = [...new Set(valid.map(entry => entry.productId))]
   const [{ data: products, error: productsError },{ data: variants, error: variantsError }] = await Promise.all([
-    supabase.from('products').select('id,stock').in('id',productIds).eq('status','active'),
-    supabase.from('product_variants').select('id,product_id,stock').in('product_id',productIds)
+    supabase.from('product_storefront').select('id,stock').in('id',productIds).eq('status','active'),
+    supabase.from('product_options').select('id,product_id,stock').in('product_id',productIds)
   ])
   if (productsError || variantsError || !products || !variants) return false
   const productMap = new Map(products.map(product => [product.id,product]))

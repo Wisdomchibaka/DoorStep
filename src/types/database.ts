@@ -1624,6 +1624,15 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      product_rating_summary: {
+        Row: {
+          average_rating: number | null
+          product_id: string | null
+          review_count: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       product_storefront: {
         Row: {
           brand: string | null
@@ -1720,6 +1729,36 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      shop_owner_product_management: {
+        Row: {
+          brand: string
+          category_id: string | null
+          created_at: string
+          description: string
+          id: string
+          price_mwk: number
+          reserved_stock: number
+          shop_id: string
+          status: Database["public"]["Enums"]["product_status"]
+          stock: number
+          title: string
+          unit: string
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      shop_owner_variant_management: {
+        Row: {
+          id: string
+          label: string
+          price_mwk: number
+          product_id: string
+          reserved_stock: number
+          stock: number
+        }
+        ComputedFields: never
+        Relationships: []
       }
       shop_storefront: {
         Row: {
@@ -1837,6 +1876,10 @@ export type Database = {
       }
       complete_job: { Args: { p_job: string }; Returns: undefined }
       contact_for: { Args: { p_profile: string }; Returns: string }
+      delete_shop_draft_product: {
+        Args: { p_product: string; p_shop: string }
+        Returns: undefined
+      }
       fulfill_payment: {
         Args: { p_amount: number; p_payment: string; p_reference: string }
         Returns: undefined
@@ -1857,6 +1900,44 @@ export type Database = {
           p_shop: string
         }
         Returns: string
+      }
+      set_shop_product_status: {
+        Args: { p_product: string; p_shop: string; p_status: string }
+        Returns: undefined
+      }
+      set_shop_product_stock: {
+        Args: { p_product: string; p_shop: string; p_stock: number; p_variant: string | null }
+        Returns: undefined
+      }
+      shop_catalog_page: {
+        Args: {
+          p_brand?: string | null
+          p_category?: string | null
+          p_in_stock?: boolean
+          p_limit?: number
+          p_max_price?: number | null
+          p_min_price?: number | null
+          p_offset?: number
+          p_pickup?: boolean
+          p_query?: string | null
+          p_shop: string
+          p_sort?: string
+        }
+        Returns: {
+          base_price_mwk: number
+          brand: string
+          category_id: string | null
+          created_at: string
+          description: string
+          id: string
+          price_mwk: number
+          shop_id: string
+          status: Database["public"]["Enums"]["product_status"]
+          stock: number
+          title: string
+          total_count: number
+          unit: string
+        }[]
       }
       publish_shop: { Args: { p_shop: string }; Returns: undefined }
       reply_review: {

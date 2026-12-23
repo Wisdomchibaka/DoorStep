@@ -89,7 +89,7 @@ module.exports=async function test(db){
  assert.equal(await count("select count(*) n from public.categories where shop_id='"+draftShop+"'"),0);
  assert.equal(await count("select count(*) n from public.products where shop_id='"+draftShop+"'"),0);
  assert.equal(await count("select count(*) n from public.shop_storefront where id='"+draftShop+"'"),0);
- assert.equal((await run("select phone from public.shop_storefront where id='"+ids.shop+"'")).rows[0].phone,null);
+ await fail("select phone from public.shop_storefront where id='"+ids.shop+"'",'42703');
  await role('authenticated',ids.seller);
  shopStage='publish after category';
  await run("insert into public.categories(shop_id,name) values('"+draftShop+"','General')");
@@ -107,7 +107,7 @@ module.exports=async function test(db){
  assert.equal((await run("select approval_status from public.shop_owner_details where id='"+draftShop+"'")).rows[0].approval_status,'approved');
  await run("update public.shops set name='Admin edited shop' where id='"+draftShop+"'");
  await run("select public.set_shop_status('"+draftShop+"','paused')");
- shopStage='public contact projection';
+ shopStage='public contact-free projection';
  await role('anon');
  assert.equal(await count("select count(*) n from public.shop_storefront where id='"+draftShop+"'"),0);
  await role('authenticated',ids.checker);
@@ -119,8 +119,7 @@ module.exports=async function test(db){
  assert.equal(await count("select count(*) n from public.shop_storefront where id='"+draftShop+"'"),1);
  assert.equal(await count("select count(*) n from public.categories where shop_id='"+draftShop+"'"),1);
  assert.equal(await count("select count(*) n from public.products where shop_id='"+draftShop+"'"),1);
- assert.equal((await run("select phone,whatsapp from public.shop_storefront where id='"+ids.shop+"'")).rows[0].phone,null);
- assert.equal((await run("select whatsapp from public.shop_storefront where id='"+ids.shop+"'")).rows[0].whatsapp,'+265881234567');
+ await fail("select phone,whatsapp from public.shop_storefront where id='"+ids.shop+"'",'42703');
  } catch(error) { console.error('SHOP SECURITY TEST FAILED AT',shopStage,error.message); throw error; }
  console.log('PASS RLS, private contacts, shop draft publication, checkout idempotency, review eligibility and receipt approval');
 };

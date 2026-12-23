@@ -8,7 +8,6 @@ import { PhotoInput } from '@/components/PhotoInput'
 import { ProductWizard } from '@/components/ProductWizard'
 import { ShopWizard } from '@/components/ShopWizard'
 import { randomUUID } from 'node:crypto'
-import { whatsappDigits } from '@/lib/whatsapp'
 import { quoteLines } from '@/lib/pricing'
 import { displayShopName, displayShopText } from '@/lib/brand'
 
@@ -32,9 +31,9 @@ export default async function Section({ params, searchParams }: Props) {
     const { db, user } = userResult
     frameUser = user
     const { data: categoryShops,error: categoryShopError } = q.category
-      ? await db.from('categories').select('shop_id').ilike('name',likeText(q.category))
+      ? await db.from('category_storefront').select('shop_id').ilike('name',likeText(q.category))
       : {data:null,error:null}
-    let shopQuery = db.from('shop_storefront').select('id,name,location,logo_url,story,cover_url,tagline,whatsapp').order('created_at',{ascending:false}).limit(100)
+    let shopQuery = db.from('shop_storefront').select('id,name,location,logo_url,story,cover_url,tagline').order('created_at',{ascending:false}).limit(100)
     if (term) shopQuery = shopQuery.ilike('name','%'+likeText(term)+'%')
     if (q.category && categoryShops?.length) shopQuery = shopQuery.in('id',[...new Set(categoryShops.map(row => row.shop_id))])
     const { data: shops, error: shopQueryError } = q.category && !categoryShopError && !categoryShops?.length
@@ -57,17 +56,15 @@ export default async function Section({ params, searchParams }: Props) {
         <Heading title={q.category || (term ? 'Search results' : 'Search')}/>
       </>}
       {!q.category && <section><h2>{section === 'shop' ? 'Shops' : 'Matching shops'}</h2>
-        {shopsError ? <Empty>Could not load shops. Please try again.</Empty> : matchingShops.length ? <div className="shop-grid">{matchingShops.map(s => {
-          const whatsapp = whatsappDigits(s.whatsapp)
-          return <article className="card shop-card" key={s.id}>
+        {shopsError ? <Empty>Could not load shops. Please try again.</Empty> : matchingShops.length ? <div className="shop-grid">{matchingShops.map(s =>
+          <article className="card shop-card" key={s.id}>
             <Link className="shop-card-main" href={'/shops/'+s.id}>
               <span className="shop-card-title"><span className="avatar">{s.name.trim().slice(0,2).toUpperCase()}</span><span><strong>{displayShopName(s.name)}</strong><small>{s.location}</small></span></span>
               {s.tagline && <span className="shop-story">{displayShopText(s.name,s.tagline)}</span>}{s.story && <span className="shop-story">{displayShopText(s.name,s.story)}</span>}
               <span className="shop-card-meta">Visit shop ›</span>
             </Link>
-            {whatsapp && <a className="shop-card-whatsapp" href={'https://wa.me/'+whatsapp+'?text='+encodeURIComponent('Hi, I found your shop on DoorStep.')} target="_blank" rel="noreferrer">WhatsApp · {s.whatsapp}</a>}
           </article>
-        })}</div> : <Empty>{term ? 'No matching shops.' : 'No shops published yet.'}</Empty>}
+        )}</div> : <Empty>{term ? 'No matching shops.' : 'No shops published yet.'}</Empty>}
       </section>}
       <section><h2>{section === 'shop' ? 'New arrivals' : 'Products'}</h2>
         {error ? <Empty>Could not load products. Please try again.</Empty> : filtered.length ? <div className="product-grid">{filtered.map(p => <ProductTile key={p.id} product={p}/>)}</div> :
@@ -162,8 +159,8 @@ export default async function Section({ params, searchParams }: Props) {
       const { data: items, error: cartError } = await db.from('cart_items').select('id,qty,product_id,variant_id').eq('user_id',user.id)
       const productIds = [...new Set((items || []).map(i => i.product_id))]
       const [{ data: cartProducts },{ data: cartVariants }] = await Promise.all([
-        productIds.length ? db.from('products').select('id,title,shop_id,price_mwk').in('id',productIds) : Promise.resolve({data:[]}),
-        productIds.length ? db.from('product_variants').select('id,product_id,label,price_mwk').in('product_id',productIds) : Promise.resolve({data:[]})
+        productIds.length ? db.from('product_storefront').select('id,title,shop_id,price_mwk').in('id',productIds) : Promise.resolve({data:[]}),
+        productIds.length ? db.from('product_options').select('id,product_id,label,price_mwk').in('product_id',productIds) : Promise.resolve({data:[]})
       ])
       const lines = (items || []).flatMap(item => {
         const product = cartProducts?.find(p => p.id === item.product_id)
@@ -200,7 +197,7 @@ export default async function Section({ params, searchParams }: Props) {
         if (!data) notFound()
         const { data: profile } = await db.from('profiles').select('phone_whatsapp').eq('id',user.id).maybeSingle()
         defaultWhatsapp = data.whatsapp || profile?.phone_whatsapp || ''
-        const { data: savedCategories } = await db.from('categories').select('name').eq('shop_id',q.shop).order('sort_order')
+        const { data: savedCategories } = await db.from('category_storefront').select('name').eq('shop_id',q.shop).order('sort_order')
         shopCategories = (savedCategories || []).map(category => category.name).join(', ')
         editingShop = {...data,whatsapp:defaultWhatsapp,categories:shopCategories}
       } else if (type === 'shop') {
