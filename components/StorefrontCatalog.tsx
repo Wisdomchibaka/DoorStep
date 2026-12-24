@@ -175,9 +175,9 @@ export function StorefrontCatalog({ store, categories, products, filters, brandO
             <fieldset>
               <legend>Price range (MWK)</legend>
               <div className="store-price-inputs">
-                <label><span className="sr-only">Minimum price (MWK)</span><input name="min_price" type="number" min="0" max="1000000000" step="1" placeholder="Min MWK" defaultValue={filters.minPrice}/></label>
+                <label><span className="sr-only">Minimum price (MWK)</span><input name="min_price" type="number" min="0" max="1000000000" step="1" placeholder="Min" defaultValue={filters.minPrice}/></label>
                 <span>–</span>
-                <label><span className="sr-only">Maximum price (MWK)</span><input name="max_price" type="number" min="0" max="1000000000" step="1" placeholder="Max MWK" defaultValue={filters.maxPrice}/></label>
+                <label><span className="sr-only">Maximum price (MWK)</span><input name="max_price" type="number" min="0" max="1000000000" step="1" placeholder="Max" defaultValue={filters.maxPrice}/></label>
               </div>
             </fieldset>
             <button className="store-filter-submit" type="submit">Apply filters</button>
