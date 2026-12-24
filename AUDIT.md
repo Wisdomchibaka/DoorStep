@@ -79,7 +79,7 @@ The findings below describe the state observed during the 2026-12-22 audit; Phas
 ## 4. Duplication, data and test observations
 
 - Product presentation remains implemented separately by `ProductTile` in `components/UI.tsx` and `ProductCard` inside `components/StorefrontCatalog.tsx`.
-- Category navigation remains available in the storefront header, catalog filters and quick-filter row.
+- Category navigation remains available in the storefront sidebar; the duplicate quick-filter row and toolbar category selector have been removed.
 - Public and owner shop projections are intentionally distinct, but the public directory currently duplicates contact fields. The public/private type overlay in `lib/supabase/database.ts` and transformed catalog types in `lib/storefront-types.ts` must be kept consistent with future schema changes.
 - `money` is already centralized in `components/UI.tsx`. Keep using it rather than adding another MWK formatter.
 - The local seed is synthetic and repeat-safe, with five test users, two shops, two categories and twelve products assigned fixed IDs. `node tests/pglite/validate.cjs` passed in this session, including migration application, seed repeat, storefront projection and RLS/security checks. This does not establish whether `doorstep-dev` has duplicate records.

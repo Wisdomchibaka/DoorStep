@@ -1,11 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AddToBag } from '@/components/Bag'
 import { money } from '@/components/UI'
 import { Share } from '@/components/Share'
 import type { Category, Product, StoreInfo } from '@/lib/storefront-types'
+import { displayCategoryName, visibleProductCategories } from '@/lib/storefront-display'
 import { RealtimeStockRefresh } from '@/components/RealtimeStockRefresh'
 
 type Filters = {
@@ -52,7 +53,7 @@ function ProductCard({ product, categories, store, authenticated, isOwner }: {
           ? <><span aria-hidden="true">★</span> {product.average_rating?.toFixed(1)} <small>({product.review_count} {product.review_count === 1 ? 'review' : 'reviews'})</small></>
           : <small>No reviews yet</small>}
       </div>
-      {category && <small className="store-product-category">{category.name}</small>}
+      {category && <small className="store-product-category">{displayCategoryName(category.name)}</small>}
       <h3><Link href={'/products/'+product.id}>{product.title}</Link></h3>
       {product.brand && <small className="store-product-brand">{product.brand}</small>}
       <div className="store-product-price-line">
@@ -74,11 +75,13 @@ function ProductCard({ product, categories, store, authenticated, isOwner }: {
   </article>
 }
 
-export function StorefrontCatalog({ store, categories, products, filters, totalCount, page, pageSize, authenticated, isOwner, error = false, filterErrorMessage = '' }: {
+export function StorefrontCatalog({ store, categories, products, filters, brandOptions, productCount, totalCount, page, pageSize, authenticated, isOwner, error = false, filterErrorMessage = '' }: {
   store: StoreInfo
   categories: Category[]
   products: Product[]
   filters: Filters
+  brandOptions: string[]
+  productCount: number
   totalCount: number
   page: number
   pageSize: number
@@ -89,9 +92,19 @@ export function StorefrontCatalog({ store, categories, products, filters, totalC
 }) {
   const [view, setView] = useState<'grid'|'list'>('grid')
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [selectedBrand, setSelectedBrand] = useState(filters.brand)
   const shopPath = '/shops/'+store.id
   const pageCount = Math.ceil(totalCount/pageSize)
+  const productCategories = visibleProductCategories(categories,brandOptions)
+  const hasActiveFilters = Boolean(filters.query.trim() || filters.category || filters.brand
+    || filters.inStock || filters.pickup || filters.minPrice || filters.maxPrice)
+  useEffect(() => setSelectedBrand(filters.brand), [
+    filters.brand,filters.category,filters.query,filters.inStock,filters.pickup,
+    filters.minPrice,filters.maxPrice,filters.sort
+  ])
   const preserve = <>{filters.query && <input type="hidden" name="q" value={filters.query}/>}
+    {filters.category && <input type="hidden" name="category" value={filters.category}/>}
+    {filters.brand && <input type="hidden" name="brand" value={filters.brand}/>}
     {filters.inStock && <input type="hidden" name="in_stock" value="1"/>}
     {filters.pickup && <input type="hidden" name="pickup" value="1"/>}
     {filters.minPrice && <input type="hidden" name="min_price" value={filters.minPrice}/>}
@@ -136,16 +149,24 @@ export function StorefrontCatalog({ store, categories, products, filters, totalC
           <h2>Product Categories</h2>
           <ul className="store-category-tree">
             <li><Link className={!filters.category ? 'selected' : ''} href={filterHref('')}>All products</Link></li>
-            {categories.map(category => <li key={category.id}>
+            {productCategories.map(category => <li key={category.id}>
               <Link className={filters.category === category.name ? 'selected' : ''} href={filterHref(category.name)}>
-                <span aria-hidden="true">›</span>{category.name}</Link>
+                <span aria-hidden="true">›</span>{displayCategoryName(category.name)}</Link>
             </li>)}
           </ul>
           <form action={shopPath} method="get" className="store-filter-card">
             {filters.query && <input type="hidden" name="q" value={filters.query}/>}
             {filters.category && <input type="hidden" name="category" value={filters.category}/>}
-            {filters.brand && <input type="hidden" name="brand" value={filters.brand}/>}
             {filters.sort && <input type="hidden" name="sort" value={filters.sort}/>}
+            {selectedBrand && <input type="hidden" name="brand" value={selectedBrand}/>}
+            {brandOptions.length > 0 && <fieldset>
+              <legend>Brands</legend>
+              {brandOptions.map(brand => <label key={brand}>
+                <input type="checkbox" checked={selectedBrand === brand}
+                  onChange={event => setSelectedBrand(event.currentTarget.checked ? brand : '')}/>
+                {brand}
+              </label>)}
+            </fieldset>}
             <fieldset>
               <legend>Availability</legend>
               <label><input type="checkbox" name="in_stock" value="1" defaultChecked={filters.inStock}/> In stock</label>
@@ -154,9 +175,9 @@ export function StorefrontCatalog({ store, categories, products, filters, totalC
             <fieldset>
               <legend>Price range (MWK)</legend>
               <div className="store-price-inputs">
-                <label><span className="sr-only">Minimum price</span><input name="min_price" type="number" min="0" max="1000000000" step="1" placeholder="Min" defaultValue={filters.minPrice}/></label>
+                <label><span className="sr-only">Minimum price (MWK)</span><input name="min_price" type="number" min="0" max="1000000000" step="1" placeholder="Min MWK" defaultValue={filters.minPrice}/></label>
                 <span>–</span>
-                <label><span className="sr-only">Maximum price</span><input name="max_price" type="number" min="0" max="1000000000" step="1" placeholder="Max" defaultValue={filters.maxPrice}/></label>
+                <label><span className="sr-only">Maximum price (MWK)</span><input name="max_price" type="number" min="0" max="1000000000" step="1" placeholder="Max MWK" defaultValue={filters.maxPrice}/></label>
               </div>
             </fieldset>
             <button className="store-filter-submit" type="submit">Apply filters</button>
@@ -167,7 +188,9 @@ export function StorefrontCatalog({ store, categories, products, filters, totalC
       <div className="store-catalog-main">
         <div className="store-catalog-heading">
           <div><h1 id="browse-all-title">Shop products</h1>
-            <span className="muted">{totalCount ? `Showing ${(page-1)*pageSize+1}–${Math.min(page*pageSize,totalCount)} of ${totalCount} products` : 'No matching products'}</span></div>
+            <span className="muted">{totalCount
+              ? `Showing ${(page-1)*pageSize+1}–${Math.min(page*pageSize,totalCount)} of ${totalCount} products`
+              : productCount === 0 ? 'No products added yet' : hasActiveFilters ? 'No matching products' : `${productCount} products in this shop`}</span></div>
           <div className="store-catalog-controls">
             <div className="store-view-toggle" role="group" aria-label="Product layout">
               <button type="button" aria-label="Grid view" aria-pressed={view==='grid'} onClick={() => setView('grid')}>
@@ -179,30 +202,27 @@ export function StorefrontCatalog({ store, categories, products, filters, totalC
             </div>
             <form action={shopPath} method="get" className="store-sort-form">
               {preserve}
-              <label><span className="sr-only">Filter by category</span>
-                <select name="category" defaultValue={filters.category}><option value="">All categories</option>
-                  {categories.map(category => <option value={category.name} key={category.id}>{category.name}</option>)}</select></label>
-              <label><span className="sr-only">Filter by brand</span>
-                <input name="brand" defaultValue={filters.brand} maxLength={80} placeholder="Brand"/></label>
               <label><span className="sr-only">Sort products</span>
-                <select name="sort" defaultValue={filters.sort}><option value="newest">Newest first</option>
+                <select name="sort" defaultValue={filters.sort}
+                  onChange={event => event.currentTarget.form?.requestSubmit()}>
+                  <option value="newest">Newest first</option>
                   <option value="price_asc">Price: Low to High</option><option value="price_desc">Price: High to Low</option>
                   <option value="name_asc">Name: A to Z</option></select></label>
-              <button type="submit">Apply</button>
             </form>
           </div>
         </div>
-        {categories.length > 0 && <nav className="store-quick-filters" aria-label="Quick product filters">
-          <Link className={!filters.category ? 'selected' : ''} href={filterHref('')}>All products</Link>
-          {categories.map(category => <Link className={filters.category === category.name ? 'selected' : ''} key={category.id}
-            href={filterHref(category.name)}>{category.name}</Link>)}
-        </nav>}
         {filterErrorMessage && <p role="alert" className="notice">{filterErrorMessage}</p>}
         {error ? <div role="alert" className="card empty">Could not load products. Please try again.</div> :
           products.length ? <div className={'store-product-grid '+(view==='list' ? 'list-view' : '')}>
-            {products.map(product => <ProductCard key={product.id} product={product} categories={categories} store={store}
+            {products.map(product => <ProductCard key={product.id} product={product} categories={productCategories} store={store}
               authenticated={authenticated} isOwner={isOwner}/>)}
-          </div> : <div className="card empty">No products match these filters.</div>}
+          </div> : productCount === 0
+            ? <div className="card empty">No products added to this shop yet.</div>
+            : hasActiveFilters
+              ? <div className="card empty store-empty-state"><p>No products match your filters.</p>
+                  <Link className="secondary" href={shopPath+'#browse-all'}>Clear filters</Link></div>
+              : <div className="card empty store-empty-state"><p>No products on this page.</p>
+                  {page > 1 && <Link className="secondary" href={pageHref(1)}>Return to page 1</Link>}</div>}
         {pageCount > 1 && <nav className="store-pagination" aria-label="Product pages">
           {page > 1 ? <Link href={pageHref(page-1)}>Previous</Link> : <span aria-disabled="true">Previous</span>}
           <span>Page {page} of {pageCount}</span>

@@ -18,17 +18,23 @@ export function StorefrontHeader({ store, initialItems, authenticated, user, acc
   selectedCategory: string
 }) {
   return <header className="storefront-header">
-    <div className="storefront-utility">
+    {store.opening_hours && <div className="storefront-utility">
       <div className="storefront-utility-inner">
-        {store.location && <span>{store.location}</span>}
-        {store.opening_hours && <LiveStoreStatus openingHours={store.opening_hours_json} label={store.opening_hours}/>}
+        <LiveStoreStatus openingHours={store.opening_hours_json} label={store.opening_hours}/>
       </div>
-    </div>
+    </div>}
     <div className="storefront-main-header">
       <Link className="storefront-identity" href={'/shops/'+store.id} aria-label={store.name+' storefront'}>
         {store.logo_url
           ? <img className="storefront-logo" src={store.logo_url} alt=""/>
-          : <span className="storefront-name">{store.name}</span>}
+          : <span className="storefront-logo-placeholder" aria-hidden="true">{store.name.slice(0,1).toUpperCase()}</span>}
+        <span className="storefront-identity-copy">
+          <span className="storefront-name">{store.name}</span>
+          {store.location && <small className="storefront-location">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14s5-5.2 5-8A5 5 0 1 0 3 6c0 2.8 5 8 5 8Z"/><circle cx="8" cy="6" r="1.7"/></svg>
+            {store.location}
+          </small>}
+        </span>
       </Link>
       <form className="storefront-search" action={searchAction} role="search">
         <label className="sr-only" htmlFor="storefront-search">Search {store.name}</label>

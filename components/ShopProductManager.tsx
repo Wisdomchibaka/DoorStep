@@ -1,5 +1,6 @@
 import { perform } from '@/app/actions'
 import type { Category } from '@/lib/storefront-types'
+import { displayCategoryName } from '@/lib/storefront-display'
 import type { Database } from '@/src/types/database'
 
 type Product = Database['public']['Views']['shop_owner_product_management']['Row']
@@ -61,7 +62,7 @@ export function ShopProductManager({ shopId, products, variants, categories }: {
             <label>Brand<input name="brand" defaultValue={product.brand} maxLength={80}/></label>
             <label>Category<select name="category_id" defaultValue={product.category_id || ''}>
               <option value="">Uncategorized</option>
-              {categories.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}
+              {categories.map(category => <option value={category.id} key={category.id}>{displayCategoryName(category.name)}</option>)}
             </select></label>
             <label>Price (MWK)<input name="price" type="number" min="1" max="1000000000" defaultValue={product.price_mwk} required/></label>
             <label>Sold by<input name="unit" defaultValue={product.unit} maxLength={40} required/></label>

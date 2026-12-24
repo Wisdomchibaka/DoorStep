@@ -16,6 +16,7 @@ import { StorefrontCatalog } from '@/components/StorefrontCatalog'
 import { ShopProductManager } from '@/components/ShopProductManager'
 import { ShopEngagement } from '@/components/ShopEngagement'
 import type { StoreInfo } from '@/lib/storefront-types'
+import { displayCategoryName } from '@/lib/storefront-display'
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string; id: string }> }): Promise<Metadata> {
   const { section, id } = await params
@@ -113,11 +114,20 @@ export default async function Detail({ params, searchParams }: {
       <section><h2>Reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet.</Empty>}</section>
     </>
   } else if (section === 'shops') {
-    const [{ data: privateShop },{ data: publicShop },{ data: shopCategories }] = await Promise.all([
+    const [{ data: privateShop },{ data: publicShop },{ data: shopCategories },brandFacetResult] = await Promise.all([
       user ? db.from('shop_owner_details').select('*').eq('id',id).maybeSingle() : Promise.resolve({data:null}),
       db.from('shop_storefront').select('*').eq('id',id).maybeSingle(),
-      db.from('category_storefront').select('id,name,sort_order').eq('shop_id',id).order('sort_order')
+      db.from('category_storefront').select('id,name,sort_order').eq('shop_id',id).order('sort_order'),
+      db.from('product_storefront').select('brand',{count:'exact'}).eq('shop_id',id).eq('status','active').limit(1000)
     ])
+    if (brandFacetResult.error) throw brandFacetResult.error
+    const productCount = brandFacetResult.count ?? (brandFacetResult.data || []).length
+    const brandOptionMap = new Map<string,string>()
+    for (const row of brandFacetResult.data || []) {
+      const brand = String(row.brand || '').trim()
+      if (brand) brandOptionMap.set(brand.toLocaleLowerCase(),brand)
+    }
+    const brandOptions = [...brandOptionMap.values()].sort((a,b) => a.localeCompare(b,undefined,{sensitivity:'base'}))
     const shop = privateShop || publicShop
     if (!shop) notFound()
     const selectedCategory = shopCategories?.find(category => category.name === query.category)
@@ -215,7 +225,8 @@ export default async function Detail({ params, searchParams }: {
         ownReview={ownReview || null} isOwner={owner} authenticated={Boolean(user)}
         isFollowing={Boolean(followedShop)} canReview={Boolean(receivedOrder)}/>
       <StorefrontCatalog store={store} categories={storeCategories} products={products}
-        filters={filters} totalCount={catalogResult.totalCount} page={page} pageSize={catalogResult.pageSize}
+        filters={filters} brandOptions={brandOptions} productCount={productCount}
+        totalCount={catalogResult.totalCount} page={page} pageSize={catalogResult.pageSize}
         authenticated={Boolean(user)} isOwner={owner} error={catalogResult.error} filterErrorMessage={filterErrorMessage}/>
       {owner && <section className="seller-dashboard">
         <h2>Seller dashboard</h2><nav className="segments wrap"><a href="#products">Products</a><a href="#categories">Categories</a><a href="#orders">Orders</a><a href="#messages">Messages</a><a href="#settings">Settings</a></nav>
@@ -225,7 +236,7 @@ export default async function Detail({ params, searchParams }: {
           <ShopProductManager shopId={id} products={managedProducts || []} variants={managedVariants || []} categories={storeCategories}/>
         </div>
         <div id="categories" className="card form"><h3>Categories</h3>{shopCategories?.length ? shopCategories.map(category => <div className="row between" key={category.id}>
-          <span>{category.name}</span><form action={perform}><input type="hidden" name="action" value="categoryDelete"/><input type="hidden" name="id" value={category.id}/><input type="hidden" name="shop" value={id}/><button className="secondary">Delete</button></form></div>) : <p>No categories yet.</p>}
+          <span>{displayCategoryName(category.name)}</span><form action={perform}><input type="hidden" name="action" value="categoryDelete"/><input type="hidden" name="id" value={category.id}/><input type="hidden" name="shop" value={id}/><button className="secondary">Delete</button></form></div>) : <p>No categories yet.</p>}
           <form action={perform} className="row"><input type="hidden" name="action" value="categoryAdd"/><input type="hidden" name="shop" value={id}/><label>New category<input name="name" maxLength={60} required/></label><button className="primary">Add category</button></form></div>
         <div id="orders"><h3>Recent shop orders</h3>{shopOrders?.length ? shopOrders.map(order => <p key={order.id}><Link href={'/orders/'+order.id}>Order {order.id.slice(0,8)} · {order.status} · {money(order.total_mwk)}</Link></p>) : <Empty>No orders yet.</Empty>}</div>
         <div id="messages"><h3>Messages</h3><p className="muted">In-app messaging is not enabled yet.</p></div>
