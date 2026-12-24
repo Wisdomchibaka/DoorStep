@@ -16,7 +16,7 @@ import { StorefrontCatalog } from '@/components/StorefrontCatalog'
 import { ShopProductManager } from '@/components/ShopProductManager'
 import { ShopEngagement } from '@/components/ShopEngagement'
 import type { StoreInfo } from '@/lib/storefront-types'
-import { displayCategoryName } from '@/lib/storefront-display'
+import { displayCategoryName, shopBrandOptions } from '@/lib/storefront-display'
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string; id: string }> }): Promise<Metadata> {
   const { section, id } = await params
@@ -122,12 +122,7 @@ export default async function Detail({ params, searchParams }: {
     ])
     if (brandFacetResult.error) throw brandFacetResult.error
     const productCount = brandFacetResult.count ?? (brandFacetResult.data || []).length
-    const brandOptionMap = new Map<string,string>()
-    for (const row of brandFacetResult.data || []) {
-      const brand = String(row.brand || '').trim()
-      if (brand) brandOptionMap.set(brand.toLocaleLowerCase(),brand)
-    }
-    const brandOptions = [...brandOptionMap.values()].sort((a,b) => a.localeCompare(b,undefined,{sensitivity:'base'}))
+    const brandOptions = shopBrandOptions((brandFacetResult.data || []).map(row => String(row.brand || '')),shopCategories || [])
     const shop = privateShop || publicShop
     if (!shop) notFound()
     const selectedCategory = shopCategories?.find(category => category.name === query.category)
