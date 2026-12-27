@@ -61,7 +61,11 @@ export default async function Section({ params, searchParams }: Props) {
     const { data: shops, error: shopQueryError } = q.category && !categoryShopError && !categoryShops?.length
       ? {data:[],error:null} : await shopQuery
     const shopsError = categoryShopError || shopQueryError
-    const matchingShops = shops || []
+    const matchingShops = [...new Map((shops || []).map(shop => {
+      const nameKey = String(shop.name || '').trim().replace(/\\s+/g,' ').toLocaleLowerCase()
+      const locationKey = String(shop.location || '').trim().replace(/\\s+/g,' ').toLocaleLowerCase()
+      return [nameKey+'|'+locationKey,shop] as const
+    })).values()]
     const directoryUrl = () => {
       const params = [
         section === 'search' && term ? 'q='+encodeURIComponent(term) : '',
