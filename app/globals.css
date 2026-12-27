@@ -495,3 +495,64 @@ h1,h2,h3,p{margin:0 0 .55rem}h1{font-size:clamp(1.8rem,4vw,2.5rem);letter-spacin
   .seller-product-edit .seller-product-description,.seller-product-edit>button{grid-column:1}
   .seller-product-archive{align-items:flex-start;flex-direction:column}
 }
+
+
+/* DoorStep marketplace refinement — directory, storefront and product detail */
+.content:has(.shop-grid){width:100%;max-width:1320px;padding:108px 28px 112px}
+.content:has(.shop-grid)>.heading{margin:0 0 26px}
+.content:has(.shop-grid)>section{margin:24px 0 34px}
+.content:has(.shop-grid)>section>h2{margin:0 0 16px;font-size:1.35rem;letter-spacing:-.035em}
+.shop-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:stretch}
+.shop-card{border-radius:20px;box-shadow:0 3px 12px #10271a08}
+.shop-card-cover{min-height:150px;aspect-ratio:3/1}
+.shop-card-body{min-height:178px;gap:12px;padding:18px 20px}
+.shop-card-identity strong{font-size:1.08rem;line-height:1.3}
+.shop-card-location{font-size:.84rem}
+.shop-story{min-height:2.9em;font-size:.92rem;line-height:1.5}
+.shop-card-meta{padding-top:13px;font-size:.92rem}
+.content:has(.shop-grid) .empty{border:1px dashed #cbd8d0;border-radius:16px;background:#fff;padding:26px}
+.product-breadcrumb{display:flex;align-items:center;gap:9px;margin:4px 0 20px;color:#64748b;font-size:.86rem}
+.product-breadcrumb a{color:#087652;font-weight:700}
+.product-detail-layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr);align-items:start;gap:clamp(24px,4vw,56px);max-width:1120px;margin:0 auto}
+.product-detail-media{min-width:0;padding:12px;border:1px solid #e3eae5;border-radius:22px;background:#fff;box-shadow:0 8px 28px #10271a08}
+.product-detail-media .hero-photo{height:auto;aspect-ratio:1/1;margin:0;border-radius:14px;background:#f7faf8}
+.product-detail-media .hero-photo>*{object-fit:contain}
+.product-detail-info{min-width:0;padding:8px 0}
+.product-detail-eyebrow{margin:0 0 9px;color:#087652;font-size:.84rem;font-weight:750}
+.product-detail-info .heading{margin-bottom:12px}
+.product-detail-info .heading h1{font-size:clamp(1.8rem,3vw,2.55rem);line-height:1.12}
+.product-detail-price{margin:16px 0 10px;color:#087652;font-size:clamp(1.55rem,3vw,2rem);font-weight:800;letter-spacing:-.04em}
+.product-detail-price small{color:#64748b;font-size:.82rem;font-weight:550;letter-spacing:0}
+.product-detail-stock{display:inline-flex;align-items:center;gap:8px;margin:0 0 16px;padding:7px 11px;border-radius:999px;font-size:.8rem;font-weight:700}
+.product-detail-stock.available{background:#eaf8ef;color:#087652}
+.product-detail-stock.unavailable{background:#fff1f1;color:#a52a2a}
+.product-detail-stock span{font-size:.62rem}
+.product-detail-shop-link{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border:1px solid #dce9e0;border-radius:12px;background:#f7fbf8;color:#087652;font-weight:750}
+.product-detail-description{margin:22px 0;color:#475569}
+.product-detail-description h2,.product-detail-reviews h2{margin-bottom:9px;font-size:1.05rem}
+.product-detail-description p{line-height:1.7;white-space:pre-line}
+.product-detail-info .product-purchase{margin:20px 0 0;padding:16px;border-color:#dce8e0;border-radius:16px;box-shadow:0 5px 18px #10271a08}
+.product-detail-reviews{max-width:1120px;margin:34px auto 0}
+.product-detail-reviews .card{margin:10px 0}
+@media(max-width:900px){
+  .content:has(.shop-grid){padding-right:20px;padding-left:20px}
+  .shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .product-detail-layout{grid-template-columns:minmax(0,1fr) minmax(280px,.9fr);gap:24px}
+}
+@media(max-width:650px){
+  .content:has(.shop-grid){padding:86px 14px 112px}
+  .shop-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+  .shop-card-cover{min-height:132px;aspect-ratio:3.2/1}
+  .shop-card-body{min-height:0;padding:15px 16px}
+  .product-detail-layout{grid-template-columns:minmax(0,1fr);gap:18px}
+  .product-detail-media{padding:8px;border-radius:16px}
+  .product-detail-media .hero-photo{border-radius:10px}
+  .product-detail-info{padding:0 2px}
+  .product-detail-info .heading h1{font-size:1.8rem}
+  .product-detail-info .product-purchase{padding:13px}
+  .product-detail-reviews{margin-top:24px}
+}
+@media(prefers-reduced-motion:reduce){
+  .shop-card{transition:none}
+  .shop-card:hover{transform:none}
+}
