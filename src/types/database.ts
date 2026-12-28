@@ -2007,7 +2007,6 @@ export type Database = {
         Args: { p_shop: string; p_status: string }
         Returns: undefined
       }
-      set_shop_status: { Args: { p_shop: string; p_status: string }; Returns: undefined }
       update_shop_order_stage: { Args: { p_order: string; p_status: Database["public"]["Enums"]["order_stage"] }; Returns: undefined }
       start_job: { Args: { p_job: string }; Returns: undefined }
       submit_product_review: {
