@@ -1925,6 +1925,7 @@ export type Database = {
         Args: { p_product: string; p_shop: string }
         Returns: undefined
       }
+      get_my_shop_details: { Args: { p_shop: string }; Returns: Json }
       fulfill_payment: {
         Args: { p_amount: number; p_payment: string; p_reference: string }
         Returns: undefined
