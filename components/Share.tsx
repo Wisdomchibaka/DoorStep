@@ -16,7 +16,7 @@ export function Share({ title = 'DoorStep', description = 'View it on DoorStep.'
 
     try {
       // Open WhatsApp synchronously from the click so browsers do not block the popup.
-      const opened = window.open(whatsappUrl, '_blank', 'noopener,noreferrer')
+      const opened = window.open(whatsappUrl, '_blank')
       if (opened) {
         setMessage('WhatsApp opened. Choose a contact, group or Status to share this link.')
         return
