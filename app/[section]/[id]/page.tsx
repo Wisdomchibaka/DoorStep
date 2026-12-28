@@ -20,6 +20,7 @@ import { displayCategoryName, shopBrandOptions } from '@/lib/storefront-display'
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string; id: string }> }): Promise<Metadata> {
   const { section, id } = await params
+  if (['jobs','vehicles','requests'].includes(section)) notFound()
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return {}
   const db = await createClient()
 
@@ -88,30 +89,39 @@ export default async function Detail({ params, searchParams }: {
     if (privateShopError) throw privateShopError
     const isOwner = Boolean(privateShop?.owner_id && privateShop.owner_id === user?.id)
     const startingPrice = variants?.length ? Math.min(...variants.map(variant => Number(variant.price_mwk))) : Number(price?.price_mwk ?? p.price_mwk)
+    const availableStock = variants?.length ? variants.reduce((sum,variant) => sum + Number(variant.stock || 0),0) : Number(p.stock || 0)
     content = <>
-      <div className="crumb"><Link href="/shop">Shop</Link> › {p.title}</div>
-      <ProductGallery photos={photos || []} title={p.title}/>
-      <Heading title={p.title}/>{error && <p className="notice">{error}</p>}
-      <p className="price">{variants?.length ? 'From '+money(startingPrice) : money(price?.price_mwk ?? p.price_mwk)} / {p.unit || 'item'}</p>
-      <Link className="small-link" href={'/shops/'+p.shop_id}>{shop?.name ? displayShopName(shop.name) : 'View shop'} ›</Link>
-      <p>{p.description}</p>
-      <section className="product-purchase" aria-label="Purchase options">
-        {isOwner
-          ? <div className="product-owner-actions">
-              <Share title={p.title+' · '+(shop?.name ? displayShopName(shop.name) : 'DoorStep')}
-                description={'See '+p.title+' from '+(shop?.name ? displayShopName(shop.name) : 'this shop')+' on DoorStep.'}
-                url={'/products/'+id} label="Share on WhatsApp"/>
-              <Link className="secondary" href={'/shops/'+p.shop_id+'#products'}>Manage product</Link>
-            </div>
-          : <AddToBag product={{product_id:id,title:p.title,price_mwk:startingPrice,photo:photos?.[0]?.url || null}} variants={variants?.map(variant => ({...variant,price_mwk:Number(variant.price_mwk)})) || []} authenticated={Boolean(user)} returnTo={'/products/'+id}/>}
-        {!isOwner && <div className="product-secondary-actions">
-            <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action>
-            <Share title={p.title+' · '+(shop?.name ? displayShopName(shop.name) : 'DoorStep')}
-              description={'See '+p.title+' from '+(shop?.name ? displayShopName(shop.name) : 'this shop')+' on DoorStep.'}
-              url={'/products/'+id}/>
-        </div>}
-      </section>
-      <section><h2>Reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet.</Empty>}</section>
+      <div className="crumb product-breadcrumb"><Link href="/shop">Shop</Link><span aria-hidden="true">/</span>{p.title}</div>
+      <div className="product-detail-layout">
+        <div className="product-detail-media"><ProductGallery photos={photos || []} title={p.title}/></div>
+        <div className="product-detail-info">
+          <p className="product-detail-eyebrow">{shop?.name ? displayShopName(shop.name) : 'DoorStep marketplace'}</p>
+          <Heading title={p.title}/>{error && <p className="notice">{error}</p>}
+          <p className="product-detail-price">{variants?.length ? 'From '+money(startingPrice) : money(price?.price_mwk ?? p.price_mwk)} <small>/ {p.unit || 'item'}</small></p>
+          <p className={'product-detail-stock '+(availableStock > 0 ? 'available' : 'unavailable')}>
+            <span aria-hidden="true">●</span>{availableStock > 0 ? (availableStock <= 5 ? 'Limited stock · '+availableStock+' available' : 'In stock') : 'Currently out of stock'}
+          </p>
+          <Link className="product-detail-shop-link" href={'/shops/'+p.shop_id}>Visit {shop?.name ? displayShopName(shop.name) : 'shop'} <span aria-hidden="true">→</span></Link>
+          {p.description && <div className="product-detail-description"><h2>Product details</h2><p>{p.description}</p></div>}
+          <section className="product-purchase" aria-label="Purchase options">
+            {isOwner
+              ? <div className="product-owner-actions">
+                  <Share title={p.title+' · '+(shop?.name ? displayShopName(shop.name) : 'DoorStep')}
+                    description={'See '+p.title+' from '+(shop?.name ? displayShopName(shop.name) : 'this shop')+' on DoorStep.'}
+                    url={'/products/'+id} label="Share on WhatsApp"/>
+                  <Link className="secondary" href={'/shops/'+p.shop_id+'#products'}>Manage product</Link>
+                </div>
+              : <AddToBag product={{product_id:id,title:p.title,price_mwk:startingPrice,photo:photos?.[0]?.url || null}} variants={variants?.map(variant => ({...variant,price_mwk:Number(variant.price_mwk)})) || []} authenticated={Boolean(user)} returnTo={'/products/'+id}/>}
+            {!isOwner && <div className="product-secondary-actions">
+                <Action action="save" id={id} secondary returnTo={'/products/'+id}>Save</Action>
+                <Share title={p.title+' · '+(shop?.name ? displayShopName(shop.name) : 'DoorStep')}
+                  description={'See '+p.title+' from '+(shop?.name ? displayShopName(shop.name) : 'this shop')+' on DoorStep.'}
+                  url={'/products/'+id}/>
+            </div>}
+          </section>
+        </div>
+      </div>
+      <section className="product-detail-reviews"><h2>Customer reviews</h2>{reviews?.length ? reviews.map((r,i) => <div className="card" key={i}>★ {r.rating} · {r.comment}</div>) : <Empty>No reviews yet. Be the first to share your experience after ordering.</Empty>}</section>
     </>
   } else if (section === 'shops') {
     const [{ data: privateShop },{ data: publicShop },{ data: shopCategories },brandFacetResult] = await Promise.all([
@@ -214,6 +224,28 @@ export default async function Detail({ params, searchParams }: {
         <Link className="primary" href={'/create?type=product&shop='+id}>Add a product</Link>
         <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop</Link>
       </div>}
+      <section className="storefront-brand-hero" aria-label={store.name+' shop information'}>
+        <div className="storefront-brand-cover">
+          {shop.cover_url && <img src={shop.cover_url} alt="" />}
+          <span aria-hidden="true"/>
+        </div>
+        <div className="storefront-brand-profile">
+          <div className="storefront-brand-avatar">
+            {shop.logo_url ? <img src={shop.logo_url} alt={store.name+' logo'}/> : <span>{store.name.slice(0,2).toUpperCase()}</span>}
+          </div>
+          <div className="storefront-brand-copy">
+            <h1>{store.name}</h1>
+            {store.location && <p>{store.location}</p>}
+            {store.tagline && <p className="storefront-brand-tagline">{store.tagline}</p>}
+          </div>
+          <div className="storefront-brand-actions">
+            <Share title={store.name+' · DoorStep'}
+              description={store.tagline || 'Visit this shop on DoorStep.'}
+              url={'/shops/'+id} label="Share shop"/>
+          </div>
+        </div>
+        {shop.story && <p className="storefront-brand-story">{displayShopText(shop.name,String(shop.story))}</p>}
+      </section>
       <ShopEngagement shopId={id}
         averageRating={reviewSummary?.average_rating == null ? null : Number(reviewSummary.average_rating)}
         reviewCount={Number(reviewSummary?.review_count || 0)} reviews={shopReviews || []}

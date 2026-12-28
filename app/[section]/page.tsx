@@ -39,7 +39,7 @@ export default async function Section({ params, searchParams }: Props) {
   const { section } = await params
   const q = await searchParams
   const searchValue = section === 'search' ? (q.q || '') : ''
-  if (section === 'move') redirect('/travel'+(q.tab ? '?tab='+encodeURIComponent(q.tab) : ''))
+  if (['travel','move','vehicles','requests','jobs'].includes(section)) notFound()
   let content: React.ReactNode
   let full = false
   let frameUser: Awaited<ReturnType<typeof currentUser>>['user'] | undefined
@@ -61,7 +61,11 @@ export default async function Section({ params, searchParams }: Props) {
     const { data: shops, error: shopQueryError } = q.category && !categoryShopError && !categoryShops?.length
       ? {data:[],error:null} : await shopQuery
     const shopsError = categoryShopError || shopQueryError
-    const matchingShops = shops || []
+    const matchingShops = [...new Map((shops || []).map(shop => {
+      const nameKey = String(shop.name || '').trim().replace(/\s+/g,' ').toLocaleLowerCase()
+      const locationKey = String(shop.location || '').trim().replace(/\s+/g,' ').toLocaleLowerCase()
+      return [nameKey+'|'+locationKey,shop] as const
+    })).values()]
     const directoryUrl = () => {
       const params = [
         section === 'search' && term ? 'q='+encodeURIComponent(term) : '',
@@ -352,17 +356,16 @@ export default async function Section({ params, searchParams }: Props) {
         </form>})}</>}</>
     } else {
       full = true
-      const type = ['product','shop','vehicle','request'].includes(q.type || '') ? q.type! : 'product'
-      const requestType = ['kabaza_ride','intercity_lift','parcel','cargo_1t','cargo_2t','cargo_3t'].includes(q.requestType || '')
-        ? q.requestType! : 'kabaza_ride'
+      const type = ['product','shop'].includes(q.type || '') ? q.type! : 'product'
       const { data: shops } = await db.from('shop_owner_details').select('id,name').eq('owner_id',user.id)
       let editingShop: import('@/components/ShopWizard').ShopDraft | null = null
       let shopCategories = ''
       let defaultWhatsapp = ''
       if (type === 'shop' && q.shop) {
         if (!/^[0-9a-f-]{36}$/i.test(q.shop)) notFound()
-        const { data } = await db.from('shop_owner_details').select('*').eq('id',q.shop).eq('owner_id',user.id).maybeSingle()
-        if (!data) notFound()
+        const { data: ownerDetails, error: ownerDetailsError } = await db.rpc('get_my_shop_details',{p_shop:q.shop})
+        const data = ownerDetails as unknown as import('@/components/ShopWizard').ShopDraft | null
+        if (ownerDetailsError || !data) notFound()
         const { data: profile } = await db.from('profiles').select('phone_whatsapp').eq('id',user.id).maybeSingle()
         defaultWhatsapp = data.whatsapp || profile?.phone_whatsapp || ''
         const { data: savedCategories } = await db.from('category_storefront').select('name').eq('shop_id',q.shop).order('sort_order')
@@ -372,23 +375,12 @@ export default async function Section({ params, searchParams }: Props) {
         const { data: profile } = await db.from('profiles').select('phone_whatsapp').eq('id',user.id).maybeSingle()
         defaultWhatsapp = profile?.phone_whatsapp || ''
       }
-      content = <><Heading title={editingShop ? 'Edit shop home page' : {product:'Add product',shop:'Open a shop',vehicle:'List a vehicle',request:'Request a ride/parcel/cargo'}[type]!}/>{error}
-        <div className="segments wrap">{['product','shop','vehicle','request'].map(t => <Link className={t === type ? 'selected' : ''} key={t} href={'/create?type='+t}>{t}</Link>)}</div>
-        {type === 'shop' ? <ShopWizard initial={editingShop || {whatsapp:defaultWhatsapp}}/> : type === 'product' ?
-          <ProductWizard shops={shops || []} defaultShopId={shops?.some(shop => shop.id === q.shop) ? q.shop : shops?.[0]?.id || ''}/> : <form action={perform} className="card form"><input type="hidden" name="action" value={type}/><input type="hidden" name="returnTo" value={'/create?type='+type}/>
-          {editingShop && <input type="hidden" name="id" value={editingShop.id}/>}
-          {type === 'vehicle' && <><label>Vehicle type<select name="type">{['kabaza','car','minibus','truck_1t','truck_2t','truck_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
-            <label>Plate number<input name="plate" required/></label><label>Capacity<input name="capacity" type="number" min="1" required/></label></>}
-          {type === 'request' && <><label>Request type<select name="type" defaultValue={requestType}>{['kabaza_ride','intercity_lift','parcel','cargo_1t','cargo_2t','cargo_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
-            <label>Needed at<input type="datetime-local" name="needed" required/></label></>}
-          {(type === 'vehicle' || type === 'request') && <><label>Origin<input name="origin" required/></label><label>Destination<input name="destination" required/></label></>}
-          {type === 'vehicle' && <label>Price (MWK)<input name="price" type="number" min="1" required/></label>}
-          {type === 'request' && <><label>Passengers (where applicable)<input name="passengers" type="number" min="1" max="20" defaultValue="1"/></label>
-            <label>Proposed price (MWK, optional)<input name="price" type="number" min="1"/></label></>}
-          {type !== 'vehicle' && <label>Description<textarea name="description"/></label>}
-          {type !== 'request' && <PhotoInput label="Photo (optional)"/>}
-          <button className="primary">Publish</button>
-        </form>}</>
+      content = <><Heading title={editingShop ? 'Edit shop home page' : {product:'Add product',shop:'Open a shop'}[type]!}/>{error}
+        <div className="segments wrap">{['product','shop'].map(t => <Link className={t === type ? 'selected' : ''} key={t} href={'/create?type='+t}>{t === 'product' ? 'Add product' : 'Open a shop'}</Link>)}</div>
+        {type === 'shop'
+          ? <ShopWizard initial={editingShop || {whatsapp:defaultWhatsapp}}/>
+          : <ProductWizard shops={shops || []} defaultShopId={shops?.some(shop => shop.id === q.shop) ? q.shop : shops?.[0]?.id || ''}/>
+        }</>
     }
   } else notFound()
   return <Frame full={full} searchValue={searchValue} initialUser={frameUser}>{content}</Frame>

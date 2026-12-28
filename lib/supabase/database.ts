@@ -94,14 +94,6 @@ type ShopOwnerDetails = {
     location: string
     status: string
     approval_status: 'pending' | 'approved' | 'rejected'
-    phone: string | null
-    whatsapp: string | null
-    email: string | null
-    show_phone: boolean
-    show_whatsapp: boolean
-    show_email: boolean
-    reviewed_at: string | null
-    reviewed_by: string | null
     published_at: string | null
     created_at: string
     opening_hours: string

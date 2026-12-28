@@ -217,7 +217,11 @@ export function StorefrontCatalog({ store, categories, products, filters, brandO
             {products.map(product => <ProductCard key={product.id} product={product} categories={productCategories} store={store}
               authenticated={authenticated} isOwner={isOwner}/>)}
           </div> : productCount === 0
-            ? <div className="card empty">No products added to this shop yet.</div>
+            ? <div className="card empty store-empty-state store-empty-onboarding">
+                <span className="store-empty-icon" aria-hidden="true">✦</span>
+                <div><strong>This shop is getting ready.</strong><p>Products will appear here as soon as the shop owner adds them. Check back soon.</p></div>
+                {isOwner && <Link className="primary" href={'/create?type=product&shop='+store.id}>Add your first product</Link>}
+              </div>
             : hasActiveFilters
               ? <div className="card empty store-empty-state"><p>No products match your filters.</p>
                   <Link className="secondary" href={shopPath+'#browse-all'}>Clear filters</Link></div>
