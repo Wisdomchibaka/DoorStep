@@ -39,7 +39,7 @@ export default async function Section({ params, searchParams }: Props) {
   const { section } = await params
   const q = await searchParams
   const searchValue = section === 'search' ? (q.q || '') : ''
-  if (section === 'move') redirect('/travel'+(q.tab ? '?tab='+encodeURIComponent(q.tab) : ''))
+  if (['travel','move','vehicles','requests','jobs'].includes(section)) notFound()
   let content: React.ReactNode
   let full = false
   let frameUser: Awaited<ReturnType<typeof currentUser>>['user'] | undefined
@@ -356,9 +356,7 @@ export default async function Section({ params, searchParams }: Props) {
         </form>})}</>}</>
     } else {
       full = true
-      const type = ['product','shop','vehicle','request'].includes(q.type || '') ? q.type! : 'product'
-      const requestType = ['kabaza_ride','intercity_lift','parcel','cargo_1t','cargo_2t','cargo_3t'].includes(q.requestType || '')
-        ? q.requestType! : 'kabaza_ride'
+      const type = ['product','shop'].includes(q.type || '') ? q.type! : 'product'
       const { data: shops } = await db.from('shop_owner_details').select('id,name').eq('owner_id',user.id)
       let editingShop: import('@/components/ShopWizard').ShopDraft | null = null
       let shopCategories = ''
@@ -376,8 +374,8 @@ export default async function Section({ params, searchParams }: Props) {
         const { data: profile } = await db.from('profiles').select('phone_whatsapp').eq('id',user.id).maybeSingle()
         defaultWhatsapp = profile?.phone_whatsapp || ''
       }
-      content = <><Heading title={editingShop ? 'Edit shop home page' : {product:'Add product',shop:'Open a shop',vehicle:'List a vehicle',request:'Request a ride/parcel/cargo'}[type]!}/>{error}
-        <div className="segments wrap">{['product','shop','vehicle','request'].map(t => <Link className={t === type ? 'selected' : ''} key={t} href={'/create?type='+t}>{t}</Link>)}</div>
+      content = <><Heading title={editingShop ? 'Edit shop home page' : {product:'Add product',shop:'Open a shop'}[type]!}/>{error}
+        <div className="segments wrap">{['product','shop'].map(t => <Link className={t === type ? 'selected' : ''} key={t} href={'/create?type='+t}>{t === 'product' ? 'Add product' : 'Open a shop'}</Link>)}</div>
         {type === 'shop' ? <ShopWizard initial={editingShop || {whatsapp:defaultWhatsapp}}/> : type === 'product' ?
           <ProductWizard shops={shops || []} defaultShopId={shops?.some(shop => shop.id === q.shop) ? q.shop : shops?.[0]?.id || ''}/> : <form action={perform} className="card form"><input type="hidden" name="action" value={type}/><input type="hidden" name="returnTo" value={'/create?type='+type}/>
           {editingShop && <input type="hidden" name="id" value={editingShop.id}/>}
