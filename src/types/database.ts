@@ -2007,6 +2007,8 @@ export type Database = {
         Args: { p_shop: string; p_status: string }
         Returns: undefined
       }
+      set_shop_status: { Args: { p_shop: string; p_status: string }; Returns: undefined }
+      update_shop_order_stage: { Args: { p_order: string; p_status: Database["public"]["Enums"]["order_stage"] }; Returns: undefined }
       start_job: { Args: { p_job: string }; Returns: undefined }
       submit_product_review: {
         Args: { p_comment: string; p_item: string; p_rating: number }
@@ -2042,9 +2044,10 @@ export type Database = {
       listing_status: "draft" | "active" | "paused" | "closed"
       order_stage:
         | "ordered"
-        | "packed"
-        | "with_courier"
-        | "arrived"
+        | "accepted"
+        | "packing"
+        | "ready"
+        | "completed"
         | "received"
         | "cancelled"
       payment_method: "pay_on_delivery" | "airtel_money" | "tnm_mpamba"
