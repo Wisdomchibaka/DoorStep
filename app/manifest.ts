@@ -2,9 +2,9 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'DoorStep Technologies',
+    name: 'DoorStep · Malawi Marketplace',
     short_name: 'DoorStep',
-    description: 'Shop, send and ride with DoorStep Technologies in Malawi.',
+    description: 'Marketplace for Malawi with escrow-protected mobile money checkout.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

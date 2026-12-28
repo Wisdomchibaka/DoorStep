@@ -1,24 +1,34 @@
 'use client'
+
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useState } from 'react'
 
-const tabs = [['Shop','/shop','▦'],['Travel','/travel','↗'],['+','','+'],['Orders','/orders','▤']]
+const tabs = [
+  { label: 'Home', href: '/', icon: '⌂' },
+  { label: 'Explore', href: '/explore', icon: '▦' },
+  { label: 'Sell', href: '/sell', icon: '+', isPlus: true },
+  { label: 'Orders', href: '/orders', icon: '▤' },
+  { label: 'Account', href: '/me', icon: '◎' },
+]
+
 export function Navigation() {
   const path = usePathname()
-  const [open, setOpen] = useState(false)
-  return <>
+
+  return (
     <nav className="bottom" aria-label="Main navigation">
-      {tabs.map(([label, href, icon]) => href
-        ? <Link key={label} href={href} className={path === href ? 'active' : ''}><span>{icon}</span>{label}</Link>
-        : <button key={label} className="plus" onClick={() => setOpen(true)} aria-label="Create"><span>{icon}</span></button>)}
+      {tabs.map((tab) => {
+        const active = tab.href === '/' ? path === '/' : path.startsWith(tab.href)
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            className={`${tab.isPlus ? 'plus' : ''} ${active ? 'active' : ''}`.trim()}
+          >
+            <span>{tab.icon}</span>
+            {tab.label}
+          </Link>
+        )
+      })}
     </nav>
-    {open && <div className="overlay" onClick={() => setOpen(false)}>
-      <section className="sheet" role="dialog" aria-modal="true" aria-label="Create" onClick={e => e.stopPropagation()}>
-        <div className="handle"/><div className="row"><h2>Create</h2><button onClick={() => setOpen(false)}>Close</button></div>
-        {[['Add product','product'],['Open a shop','shop'],['List a vehicle','vehicle'],['Request a ride','request']].map(([name, type]) =>
-          <Link className="sheet-link" key={type} href={'/create?type='+type} onClick={() => setOpen(false)}>{name} <span>›</span></Link>)}
-      </section>
-    </div>}
-  </>
+  )
 }

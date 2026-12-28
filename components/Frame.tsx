@@ -1,90 +1,88 @@
 import Link from 'next/link'
-import { Navigation } from './Navigation'
-import { Bag, type BagItem } from './Bag'
-import { InstallAppBanner } from './InstallAppBanner'
 import { createClient } from '@/lib/supabase/server'
-import { quoteLines } from '@/lib/pricing'
-import type { User } from '@supabase/supabase-js'
-import { StorefrontHeader } from '@/components/StorefrontHeader'
-import type { StoreInfo } from '@/lib/storefront-types'
+import { CartBadgeLink } from '@/components/CartBadgeLink'
+import { Navigation } from '@/components/Navigation'
 
-export async function Frame({ children, full = false, searchValue = '', searchAction = '/search', searchPlaceholder = 'Search products and shops', searchCategory = '', initialUser, storefront, selectedCategory = '' }: {
+export async function Frame({
+  children,
+  title,
+  backHref,
+  full = false,
+}: {
   children: React.ReactNode
+  title?: string
+  backHref?: string
   full?: boolean
-  searchValue?: string
-  searchAction?: string
-  searchPlaceholder?: string
-  searchCategory?: string
-  initialUser?: User | null
-  storefront?: StoreInfo
-  selectedCategory?: string
 }) {
   const supabase = await createClient()
-  const user = initialUser === undefined ? (await supabase.auth.getUser()).data.user : initialUser
-  const accountProfileQuery = user
-    ? await supabase.from('profiles').select('full_name,avatar_url').eq('id',user.id).maybeSingle()
-    : null
-  if (accountProfileQuery?.error) throw accountProfileQuery.error
-  const accountProfile = accountProfileQuery?.data ?? null
-  const accountName = user
-    ? String(accountProfile?.full_name && accountProfile.full_name !== 'Doorstep member'
-      ? accountProfile.full_name
-      : user.user_metadata.full_name || user.user_metadata.name || user.email?.split('@')[0] || 'Me')
-    : ''
-  const nameParts = accountName.trim().split(/\s+/).filter(Boolean)
-  const accountInitials = nameParts.length > 1
-    ? (nameParts[0][0] + nameParts[nameParts.length-1][0]).toUpperCase()
-    : (nameParts[0] || 'Me').slice(0,2).toUpperCase()
-  const avatarUrl = user
-    ? accountProfile?.avatar_url || String(user.user_metadata.avatar_url || user.user_metadata.picture || '')
-    : ''
-  let bagItems: BagItem[] = []
-  if (user && !full) {
-    const { data: cart } = await supabase.from('cart_items').select('id,product_id,variant_id,qty').eq('user_id',user.id)
-    const productIds = [...new Set((cart || []).map(item => item.product_id))]
-    if (cart?.length) {
-      const [{ data: products },{ data: photos },{ data: variants }] = await Promise.all([
-        supabase.from('product_storefront').select('id,title,price_mwk,shop_id').in('id',productIds),
-        supabase.from('product_photos').select('product_id,url').in('product_id',productIds).order('sort_order'),
-        supabase.from('product_options').select('id,product_id,label,price_mwk').in('product_id',productIds)
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  const [profileRes, cartRes] = user
+    ? await Promise.all([
+        supabase
+          .from('profiles')
+          .select('full_name, avatar_url')
+          .eq('id', user.id)
+          .maybeSingle(),
+        supabase.from('cart_items').select('qty').eq('user_id', user.id),
       ])
-      const lines = (cart || []).flatMap(item => {
-        const product = products?.find(row => row.id === item.product_id)
-        const variant = variants?.find(row => row.id === item.variant_id && row.product_id === item.product_id)
-        return product ? [{id:item.id,productId:product.id,shopId:product.shop_id,basePrice:variant?.price_mwk ?? product.price_mwk,quantity:item.qty}] : []
-      })
-      const quotes = await quoteLines(supabase,lines)
-      bagItems = (cart || []).flatMap<BagItem>(item => {
-        const product = products?.find(row => row.id === item.product_id)
-        const variant = variants?.find(row => row.id === item.variant_id && row.product_id === item.product_id)
-        return product ? [{id:item.id,product_id:item.product_id,variant_id:item.variant_id,variant_label:variant?.label || null,title:product.title,price_mwk:quotes.get(item.id) ?? Number(variant?.price_mwk ?? product.price_mwk),photo:photos?.find(photo => photo.product_id === item.product_id)?.url || null,qty:item.qty}] : []
-      })
-    }
-  }
-  return <div className={'shell '+(full ? 'full ' : '')+(storefront ? 'storefront-shell' : '')}>
-    {storefront
-      ? <StorefrontHeader store={storefront} initialItems={bagItems} authenticated={Boolean(user)} user={user}
-          accountName={accountName} avatarUrl={avatarUrl} accountInitials={accountInitials} searchValue={searchValue}
-          searchAction={searchAction} searchPlaceholder={searchPlaceholder} selectedCategory={selectedCategory}/>
-      : <header className="top"><Link className="brand" href="/shop">DoorStep<span>·</span></Link>
-          <form className="top-search" action={searchAction} role="search">
-            <label className="sr-only" htmlFor="global-search">Search products and shops</label>
-            <input id="global-search" type="search" name="q" placeholder={searchPlaceholder} defaultValue={searchValue}/>
-            {searchCategory && <input type="hidden" name="category" value={searchCategory}/>}
-            <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
-          </form>
-          <div className="row top-actions">
-            <Bag initialItems={bagItems} authenticated={Boolean(user)} visible={!full}/>
-            <Link className="account-link" href={user ? '/me' : '/auth'} aria-label={user ? `My account, ${accountName}` : 'Sign in'}>
-              {user && (avatarUrl
-                ? <img className="account-avatar" src={avatarUrl} alt=""/>
-                : <span className="account-avatar" aria-hidden="true">{accountInitials}</span>)}
-              <span className="account-name">{user ? accountName : 'Sign in'}</span>
+    : [{ data: null }, { data: [] }]
+
+  const profile = profileRes.data
+  const cartCount = (cartRes.data || []).reduce((sum, r) => sum + (r.qty || 0), 0)
+
+  const accountName = user
+    ? profile?.full_name || user.email?.split('@')[0] || 'Account'
+    : 'Sign in'
+
+  const initials =
+    accountName
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p: string) => p[0]?.toUpperCase() || '')
+      .join('') || 'DS'
+
+  return (
+    <div className={`shell ${full ? 'full' : ''}`.trim()}>
+      <header className="top">
+        <div className="row" style={{ minWidth: 0, gap: 10 }}>
+          {backHref ? (
+            <Link className="top-back" href={backHref} aria-label="Go back">
+              ←
             </Link>
-          </div>
-        </header>}
-    <main className={'content '+(storefront ? 'storefront-content' : '')}><InstallAppBanner/>{children}</main>
-    {!storefront && <footer className="company-footer">DoorStep Technologies · <Link href="/privacy">Privacy policy</Link></footer>}
-    {!full && !storefront && <Navigation/>}
-  </div>
+          ) : (
+            <Link className="brand" href="/">
+              DoorStep<span>·</span>
+            </Link>
+          )}
+          {title && <span className="top-title">{title}</span>}
+        </div>
+
+        <div className="top-actions">
+          <CartBadgeLink authenticated={Boolean(user)} serverCount={cartCount} />
+          <Link className="account-link" href={user ? '/me' : '/auth'}>
+            {user &&
+              (profile?.avatar_url ? (
+                <img className="account-avatar" src={profile.avatar_url} alt="" />
+              ) : (
+                <span className="account-avatar" aria-hidden="true">
+                  {initials}
+                </span>
+              ))}
+            <span className="account-name">{accountName}</span>
+          </Link>
+        </div>
+      </header>
+
+      <main className="content">{children}</main>
+
+      <footer className="company-footer">
+        DoorStep Technologies · <Link href="/privacy">Privacy policy</Link>
+      </footer>
+      {!full && <Navigation />}
+    </div>
+  )
 }
