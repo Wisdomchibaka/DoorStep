@@ -13,9 +13,9 @@ export default function Home() {
     </header>
     <section className="public-hero">
       <p className="public-kicker">DoorStep Technologies</p>
-      <h1>Shop and connect on DoorStep</h1>
-      <p>DoorStep is a marketplace connecting buyers with local shops, sellers, drivers and delivery providers. Discover goods and transport services, or sign in to open your own shop.</p>
-      <div className="row wrap"><Link className="primary" href="/shop">Explore shops</Link><Link className="secondary" href="/travel">Find a ride</Link></div>
+      <h1>Discover shops. Shop locally.</h1>
+      <p>Find products from local shops, compare prices and connect directly with sellers. Open your own shop and reach more customers on DoorStep.</p>
+      <div className="row wrap"><Link className="primary" href="/shop">Explore shops</Link><Link className="secondary" href="/auth">Open your shop</Link></div>
     </section>
     <footer className="public-footer"><span>DoorStep Technologies</span><Link href="/privacy">Privacy policy</Link></footer>
   </main>
