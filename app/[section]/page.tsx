@@ -62,8 +62,8 @@ export default async function Section({ params, searchParams }: Props) {
       ? {data:[],error:null} : await shopQuery
     const shopsError = categoryShopError || shopQueryError
     const matchingShops = [...new Map((shops || []).map(shop => {
-      const nameKey = String(shop.name || '').trim().replace(/\\s+/g,' ').toLocaleLowerCase()
-      const locationKey = String(shop.location || '').trim().replace(/\\s+/g,' ').toLocaleLowerCase()
+      const nameKey = String(shop.name || '').trim().replace(/\s+/g,' ').toLocaleLowerCase()
+      const locationKey = String(shop.location || '').trim().replace(/\s+/g,' ').toLocaleLowerCase()
       return [nameKey+'|'+locationKey,shop] as const
     })).values()]
     const directoryUrl = () => {
