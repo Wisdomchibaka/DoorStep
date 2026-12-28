@@ -376,21 +376,10 @@ export default async function Section({ params, searchParams }: Props) {
       }
       content = <><Heading title={editingShop ? 'Edit shop home page' : {product:'Add product',shop:'Open a shop'}[type]!}/>{error}
         <div className="segments wrap">{['product','shop'].map(t => <Link className={t === type ? 'selected' : ''} key={t} href={'/create?type='+t}>{t === 'product' ? 'Add product' : 'Open a shop'}</Link>)}</div>
-        {type === 'shop' ? <ShopWizard initial={editingShop || {whatsapp:defaultWhatsapp}}/> : type === 'product' ?
-          <ProductWizard shops={shops || []} defaultShopId={shops?.some(shop => shop.id === q.shop) ? q.shop : shops?.[0]?.id || ''}/> : <form action={perform} className="card form"><input type="hidden" name="action" value={type}/><input type="hidden" name="returnTo" value={'/create?type='+type}/>
-          {editingShop && <input type="hidden" name="id" value={editingShop.id}/>}
-          {type === 'vehicle' && <><label>Vehicle type<select name="type">{['kabaza','car','minibus','truck_1t','truck_2t','truck_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
-            <label>Plate number<input name="plate" required/></label><label>Capacity<input name="capacity" type="number" min="1" required/></label></>}
-          {type === 'request' && <><label>Request type<select name="type" defaultValue={requestType}>{['kabaza_ride','intercity_lift','parcel','cargo_1t','cargo_2t','cargo_3t'].map(t => <option key={t}>{t}</option>)}</select></label>
-            <label>Needed at<input type="datetime-local" name="needed" required/></label></>}
-          {(type === 'vehicle' || type === 'request') && <><label>Origin<input name="origin" required/></label><label>Destination<input name="destination" required/></label></>}
-          {type === 'vehicle' && <label>Price (MWK)<input name="price" type="number" min="1" required/></label>}
-          {type === 'request' && <><label>Passengers (where applicable)<input name="passengers" type="number" min="1" max="20" defaultValue="1"/></label>
-            <label>Proposed price (MWK, optional)<input name="price" type="number" min="1"/></label></>}
-          {type !== 'vehicle' && <label>Description<textarea name="description"/></label>}
-          {type !== 'request' && <PhotoInput label="Photo (optional)"/>}
-          <button className="primary">Publish</button>
-        </form>}</>
+        {type === 'shop'
+          ? <ShopWizard initial={editingShop || {whatsapp:defaultWhatsapp}}/>
+          : <ProductWizard shops={shops || []} defaultShopId={shops?.some(shop => shop.id === q.shop) ? q.shop : shops?.[0]?.id || ''}/>
+        }</>
     }
   } else notFound()
   return <Frame full={full} searchValue={searchValue} initialUser={frameUser}>{content}</Frame>
