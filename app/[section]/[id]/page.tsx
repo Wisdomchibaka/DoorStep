@@ -223,6 +223,28 @@ export default async function Detail({ params, searchParams }: {
         <Link className="primary" href={'/create?type=product&shop='+id}>Add a product</Link>
         <Link className="secondary" href={'/create?type=shop&shop='+id}>Edit shop</Link>
       </div>}
+      <section className="storefront-brand-hero" aria-label={store.name+' shop information'}>
+        <div className="storefront-brand-cover">
+          {shop.cover_url && <img src={shop.cover_url} alt="" />}
+          <span aria-hidden="true"/>
+        </div>
+        <div className="storefront-brand-profile">
+          <div className="storefront-brand-avatar">
+            {shop.logo_url ? <img src={shop.logo_url} alt={store.name+' logo'}/> : <span>{store.name.slice(0,2).toUpperCase()}</span>}
+          </div>
+          <div className="storefront-brand-copy">
+            <h1>{store.name}</h1>
+            {store.location && <p>{store.location}</p>}
+            {store.tagline && <p className="storefront-brand-tagline">{store.tagline}</p>}
+          </div>
+          <div className="storefront-brand-actions">
+            <Share title={store.name+' · DoorStep'}
+              description={store.tagline || 'Visit this shop on DoorStep.'}
+              url={'/shops/'+id} label="Share shop"/>
+          </div>
+        </div>
+        {shop.story && <p className="storefront-brand-story">{displayShopText(shop.name,String(shop.story))}</p>}
+      </section>
       <ShopEngagement shopId={id}
         averageRating={reviewSummary?.average_rating == null ? null : Number(reviewSummary.average_rating)}
         reviewCount={Number(reviewSummary?.review_count || 0)} reviews={shopReviews || []}
