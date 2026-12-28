@@ -28,17 +28,21 @@ export async function OrderDetail({ id, error }: { id: string, error?: string })
       <input type="hidden" name="order" value={id}/><input type="hidden" name="returnTo" value={back}/></>
   }
   function Stage({ stage, label }: { stage: string, label: string }) {
-    return <form action={perform}><Hidden action="advance"/><input type="hidden" name="stage" value={stage}/><button className="primary">{label}</button></form>
+    return <form action={perform}><Hidden action="shopOrderStage"/><input type="hidden" name="stage" value={stage}/><button className="primary">{label}</button></form>
   }
   return <Frame><div className="crumb"><Link href="/orders">Orders</Link> › Order #{id.slice(0,8)}</div>
     <Heading title={'Order #'+id.slice(0,8)} sub={shop?.name ? displayShopName(shop.name) : undefined}/>{error && <p role="alert" className="notice">{error}</p>}
     <div className="card"><h2>Order timeline</h2><div className="timeline">
-      {['ordered','packed','with_courier','arrived','received'].map(s => <span key={s} className={order.status === s ? 'current' : ''}>{s.replaceAll('_',' ')}</span>)}
+      {['ordered','accepted','packing','ready','completed','received','cancelled'].map(s => <span key={s} className={order.status === s ? 'current' : ''}>{s.replaceAll('_',' ')}</span>)}
     </div><p>Status: {order.status}</p></div>
     <section><h2>Items</h2><div className="card">{items?.map(i => <p key={i.id}>{i.product_title} × {i.qty} · {money(i.unit_price_mwk)}</p>)}
       <p>Delivery fee · {money(order.delivery_fee_mwk)}</p><b>Total · {money(order.total_mwk)}</b></div></section>
-    {seller && order.status === 'ordered' && <Stage stage="packed" label="Mark packed"/>}
-    {seller && order.status === 'packed' && shipment?.status !== 'approved' && <section><h2>Courier receipt</h2>
+    {seller && order.status === 'ordered' && <Stage stage="accepted" label="Accept order"/>}
+    {seller && order.status === 'accepted' && <Stage stage="packing" label="Start packing"/>}
+    {seller && order.status === 'packing' && <Stage stage="ready" label="Mark ready for collection"/>}
+    {seller && order.status === 'ready' && <Stage stage="completed" label="Mark handed over"/>}
+    {seller && ['ordered','accepted','packing'].includes(order.status) && <Stage stage="cancelled" label="Cancel order"/>}
+    {false && seller && order.status === 'packed' && shipment?.status !== 'approved' && <section><h2>Courier receipt</h2>
       <form action={perform} className="card form"><Hidden action="shipment"/>
         <label>Courier name<input name="courier" required/></label><label>Tracking number<input name="tracking" required/></label>
         <label>Delivery fee (MWK)<input name="amount" type="number" min="0" required/></label>
@@ -57,8 +61,8 @@ export async function OrderDetail({ id, error }: { id: string, error?: string })
           <label>Notes<textarea name="notes"/></label><div className="row"><button className="primary" name="decision" value="approve">Approve</button>
             <button className="secondary" name="decision" value="reject">Reject</button></div></form>}
     </div></section>}
-    {seller && order.status === 'with_courier' && <Stage stage="arrived" label="Mark arrived"/>}
-    {order.buyer_id === user.id && order.status === 'arrived' && <Stage stage="received" label="Confirm receipt"/>}
+    
+    {order.buyer_id === user.id && order.status === 'completed' && <p className="notice">The seller marked this order as handed over.</p>}
     <section><h2>Audit trail</h2><div className="card">{events?.length ? events.map(e =>
       <p key={e.id}>{e.action} · {new Date(e.created_at).toLocaleString()}</p>) : <small>No shipment events yet.</small>}</div></section>
   </Frame>
