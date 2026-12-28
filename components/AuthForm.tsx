@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/browser'
 
@@ -32,7 +32,7 @@ export function AuthForm({ initialError = '', googleEnabled = false, returnTo = 
     }
   }
 
-  async function emailAuth(event: React.FormEvent<HTMLFormElement>) {
+  async function emailAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
     setMessage('')
