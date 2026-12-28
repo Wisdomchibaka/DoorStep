@@ -91,6 +91,15 @@ export async function perform(form: FormData) {
       const { error } = await supabase.rpc('place_order',{p_shop:id,p_address:{address:value(form,'address')},p_method:'pay_on_delivery',p_key:key})
       if (error) throw error
       destination = '/orders'
+    } else if (action === 'shopOrderStage') {
+      const nextStage = value(form,'stage')
+      if (!id || !['accepted','packing','ready','completed','cancelled'].includes(nextStage))
+        throw new Error('Choose a valid order status.')
+      const { error } = await supabase.rpc('update_shop_order_stage',{
+        p_order:id,p_status:nextStage
+      })
+      if (error) throw error
+      destination = '/orders/'+id
     } else if (action === 'book') {
       const { data: job, error } = await supabase.rpc('book_listing',{p_listing:id,p_qty:number(form,'quantity')})
       if (error) throw error
