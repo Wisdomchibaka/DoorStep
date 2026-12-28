@@ -20,6 +20,7 @@ import { displayCategoryName, shopBrandOptions } from '@/lib/storefront-display'
 
 export async function generateMetadata({ params }: { params: Promise<{ section: string; id: string }> }): Promise<Metadata> {
   const { section, id } = await params
+  if (['jobs','vehicles','requests'].includes(section)) notFound()
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return {}
   const db = await createClient()
 
