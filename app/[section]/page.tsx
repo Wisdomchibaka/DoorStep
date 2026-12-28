@@ -364,7 +364,7 @@ export default async function Section({ params, searchParams }: Props) {
       if (type === 'shop' && q.shop) {
         if (!/^[0-9a-f-]{36}$/i.test(q.shop)) notFound()
         const { data: ownerDetails, error: ownerDetailsError } = await db.rpc('get_my_shop_details',{p_shop:q.shop})
-        const data = ownerDetails as import('@/components/ShopWizard').ShopDraft | null
+        const data = ownerDetails as unknown as import('@/components/ShopWizard').ShopDraft | null
         if (ownerDetailsError || !data) notFound()
         const { data: profile } = await db.from('profiles').select('phone_whatsapp').eq('id',user.id).maybeSingle()
         defaultWhatsapp = data.whatsapp || profile?.phone_whatsapp || ''
